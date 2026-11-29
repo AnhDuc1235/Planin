@@ -6,6 +6,7 @@ use App\Http\Requests\StoreBoardRequest;
 use App\Http\Requests\UpdateBoardRequest;
 use App\Models\Board;
 use App\Models\Workspace;
+use App\Services\AssigneeService;
 use App\Services\BoardService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,8 +24,10 @@ use Illuminate\View\View;
  */
 class BoardController extends Controller
 {
-    public function __construct(private readonly BoardService $boards)
-    {
+    public function __construct(
+        private readonly BoardService $boards,
+        private readonly AssigneeService $assignees,
+    ) {
     }
 
     /**
@@ -76,18 +79,32 @@ class BoardController extends Controller
         // với viewer/khách. Quyền sửa lấy từ BoardPolicy::editCards (cùng quy tắc với Policy của cột/thẻ).
         $user = $request->user();
         $role = $board->workspace->roleOf($user);
+        $canEdit = $user->can('editCards', $board);
 
         return view('boards.show', [
             'board' => $board,
             'workspace' => $board->workspace,
             'isStarred' => $this->boards->isStarredBy($board, $user),
-            'kanbanProps' => $this->boards->kanbanProps($board, $role, $user->can('editCards', $board)),
+            // Danh sách người có thể giao thẻ chỉ cần cho người sửa được (viewer/khách không mở được popover chọn người).
+            'kanbanProps' => $this->boards->kanbanProps(
+                $board,
+                $role,
+                $canEdit,
+                $canEdit ? $this->assignees->candidates($board) : [],
+            ),
         ]);
     }
 
     public function update(UpdateBoardRequest $request, Board $board): RedirectResponse
     {
+        $visibilityChanged = $request->validated('visibility') !== $board->visibility;
+
         $this->boards->update($board, $request->validated());
+
+        // Đổi quyền xem có thể làm một số người đang được giao thẻ không còn xem được bảng: gỡ họ khỏi thẻ.
+        if ($visibilityChanged) {
+            $this->assignees->pruneIneligible($board);
+        }
 
         return redirect()->route('boards.show', $board)
             ->with('success', 'Đã cập nhật bảng.');

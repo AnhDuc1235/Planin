@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Enums\BoardVisibility;
+use App\Enums\WorkspaceRole;
 use App\Models\Board;
 use App\Models\User;
 use App\Models\Workspace;
@@ -38,8 +39,16 @@ class BoardPolicy
             return false;
         }
 
-        $role = $workspace->roleOf($user);
+        return $this->viewAs($board, $workspace->roleOf($user), (int) $user->getKey());
+    }
 
+    /**
+     * Quy tắc XEM bảng tính từ (vai trò trong workspace, id người dùng), KHÔNG truy vấn DB. view() dùng hàm
+     * này; danh sách người có thể được giao thẻ (AssigneeService) cũng dùng để lọc cả loạt thành viên mà
+     * không phải tra vai trò từng người. Chỉ gọi khi workspace của bảng còn tồn tại.
+     */
+    public function viewAs(Board $board, ?WorkspaceRole $role, int $userId): bool
+    {
         if ($board->isArchived()) {
             return $role?->canManage() ?? false;
         }
@@ -48,9 +57,19 @@ class BoardPolicy
             BoardVisibility::Public => true,
             BoardVisibility::Workspace => $role !== null,
             BoardVisibility::Private => $role !== null
-                && ($role->canManage() || (int) $board->user_id === (int) $user->getKey()),
+                && ($role->canManage() || (int) $board->user_id === $userId),
             default => false,
         };
+    }
+
+    /**
+     * Người có thể được GIAO thẻ trong bảng (bước 11): phải là THÀNH VIÊN của workspace (mọi vai trò, kể cả
+     * viewer) VÀ xem được bảng. Điều kiện thứ hai chặn giao thẻ cho người không thấy thẻ đó (vd. bảng private
+     * của người khác) hoặc khách xem bảng public chưa phải thành viên. Tính từ (vai trò, id) như viewAs().
+     */
+    public function assignableAs(Board $board, ?WorkspaceRole $role, int $userId): bool
+    {
+        return $role !== null && $this->viewAs($board, $role, $userId);
     }
 
     /** Tạo bảng trong $workspace: admin. Gọi bằng can('create', [Board::class, $workspace]). */

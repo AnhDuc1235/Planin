@@ -3,8 +3,11 @@
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BoardController;
+use App\Http\Controllers\AssigneeController;
 use App\Http\Controllers\BoardStarController;
+use App\Http\Controllers\LabelController;
 use App\Http\Controllers\TaskController;
+use App\Http\Controllers\TaskLabelController;
 use App\Http\Controllers\TaskListController;
 use App\Http\Controllers\TaskListReorderController;
 use App\Http\Controllers\TaskMoveController;
@@ -105,6 +108,22 @@ Route::middleware('check.login')->group(function () {
     // Kéo thả thẻ (bước 10): đổi thứ tự trong cột hoặc chuyển sang cột khác cùng bảng.
     // Body: to_list_id, position (chỉ số 0-based trong các thẻ đang hiển thị của cột đích).
     Route::patch('/tasks/{task}/move', TaskMoveController::class)->name('tasks.move');
+
+    // Nhãn và người được giao (bước 11): thao tác nền do Vue gọi (JSON/204), quyền kiểm tra bằng LabelPolicy /
+    // TaskPolicy. Nhãn thuộc BẢNG: tạo nhãn nằm dưới /boards/{board}/labels, sửa/xóa ở /labels/{label}.
+    // Gán/gỡ nhãn và giao/bỏ giao người là từng cặp (PUT = thêm, DELETE = bỏ, đều idempotent) nên hai
+    // người thao tác khác nhau trên cùng một thẻ không ghi đè nhau. {label}, {assignee} chỉ nhận số.
+    Route::pattern('label', '[0-9]+');
+    Route::pattern('assignee', '[0-9]+');
+    Route::controller(LabelController::class)->group(function () {
+        Route::post('/boards/{board}/labels', 'store')->name('labels.store');
+        Route::put('/labels/{label}', 'update')->name('labels.update');
+        Route::delete('/labels/{label}', 'destroy')->name('labels.destroy');
+    });
+    Route::put('/tasks/{task}/labels/{label}', [TaskLabelController::class, 'attach'])->name('tasks.labels.attach');
+    Route::delete('/tasks/{task}/labels/{label}', [TaskLabelController::class, 'detach'])->name('tasks.labels.detach');
+    Route::put('/tasks/{task}/assignees/{assignee}', [AssigneeController::class, 'attach'])->name('tasks.assignees.attach');
+    Route::delete('/tasks/{task}/assignees/{assignee}', [AssigneeController::class, 'detach'])->name('tasks.assignees.detach');
 
     // Thành viên workspace (bước 5): phải là thành viên (middleware) + Policy kiểm tra vai trò.
     Route::pattern('member', '[0-9]+');

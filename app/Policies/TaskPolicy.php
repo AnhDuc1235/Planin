@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Models\Board;
+use App\Models\Label;
 use App\Models\Task;
 use App\Models\TaskList;
 use App\Models\User;
@@ -15,6 +16,11 @@ use App\Models\User;
  *   create  : thêm thẻ vào cột    (gọi can('create', [Task::class, $list])) - cột phải còn hoạt động
  *   update  : sửa thẻ             - thẻ và cột chứa nó phải còn hoạt động
  *   archive : lưu trữ thẻ         - như update
+ *   addLabel    : gán nhãn $label cho thẻ (gọi can('addLabel', [$task, $label])) - sửa được thẻ VÀ nhãn thuộc
+ *                 CÙNG BẢNG với thẻ (chặn gán nhãn của bảng khác).
+ *   addAssignee : giao thẻ cho $assignee (can('addAssignee', [$task, $assignee])) - sửa được thẻ VÀ $assignee là
+ *                 thành viên workspace xem được bảng (BoardPolicy::assignableAs).
+ *                 Gỡ nhãn/gỡ người chỉ cần quyền update (để gỡ được cả dữ liệu cũ không còn hợp lệ).
  *   move    : kéo thẻ sang cột $target (gọi can('move', [$task, $target])) - phải sửa được thẻ VÀ sửa được bảng
  *             của cột đích (TaskPolicy@update chỉ kiểm tra cột hiện tại của thẻ), cột đích chưa lưu trữ.
  *             Việc cột đích cùng bảng với thẻ do ReorderService kiểm tra (422).
@@ -25,6 +31,10 @@ use App\Models\User;
  */
 class TaskPolicy
 {
+    public function __construct(private readonly BoardPolicy $boardPolicy)
+    {
+    }
+
     public function view(User $user, Task $task): bool
     {
         $board = $this->board($task->taskList);
@@ -45,6 +55,30 @@ class TaskPolicy
     public function archive(User $user, Task $task): bool
     {
         return $this->update($user, $task);
+    }
+
+    public function addLabel(User $user, Task $task, Label $label): bool
+    {
+        $board = $this->board($task->taskList);
+
+        return $this->update($user, $task)
+            && $board !== null
+            && (int) $label->board_id === (int) $board->getKey();
+    }
+
+    public function addAssignee(User $user, Task $task, User $assignee): bool
+    {
+        $board = $this->board($task->taskList);
+
+        if (! $this->update($user, $task) || $board === null) {
+            return false;
+        }
+
+        return $this->boardPolicy->assignableAs(
+            $board,
+            $board->workspace?->roleOf($assignee),
+            (int) $assignee->getKey(),
+        );
     }
 
     public function move(User $user, Task $task, TaskList $target): bool
