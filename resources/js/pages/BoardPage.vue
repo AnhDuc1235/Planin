@@ -5,6 +5,8 @@ import AddListForm from '@/components/AddListForm.vue';
 import ListColumn from '@/components/ListColumn.vue';
 import TaskModal from '@/components/TaskModal.vue';
 import { useBoardDrag } from '@/composables/useBoardDrag';
+import { useBoardAssignees } from '@/composables/useBoardAssignees';
+import { useBoardLabels } from '@/composables/useBoardLabels';
 import { useBoardLists } from '@/composables/useBoardLists';
 import { useBoardTasks } from '@/composables/useBoardTasks';
 
@@ -18,6 +20,13 @@ const props = defineProps({
     // Chỉ để ẩn/hiện nút; mọi thao tác vẫn được server kiểm tra lại bằng Policy.
     canEdit: { type: Boolean, default: false },
     lists: { type: Array, default: () => [] },
+    // Tất cả nhãn của bảng (kể cả nhãn chưa gán thẻ nào): [{ id, name, color }]
+    labels: { type: Array, default: () => [] },
+    // Bảng màu tạo nhãn do server quy định (config/planin.php): [{ value: '#AA6ADA', name: 'Tím' }]
+    labelColors: { type: Array, default: () => [] },
+    // Người có thể được giao thẻ (thành viên workspace xem được bảng): [{ id, name, initials, avatar_url }].
+    // Server chỉ gửi cho người sửa được; viewer/khách nhận mảng rỗng.
+    members: { type: Array, default: () => [] },
 });
 
 // Cột đang hiển thị + thao tác (thêm, đổi tên, lưu trữ, xóa) gọi backend không tải lại trang.
@@ -26,11 +35,17 @@ const { columns, createList, renameList, archiveList, deleteList } = useBoardLis
 // Thao tác thẻ (thêm, xem chi tiết, sửa, lưu trữ, xóa) trên cùng danh sách cột.
 const { createTask, loadTask, updateTask, archiveTask, deleteTask } = useBoardTasks(columns);
 
+// Nhãn của bảng (+ gán/gỡ cho thẻ) và người được giao: cập nhật thẻ trong `columns` sau khi server xác nhận.
+const labelActions = useBoardLabels(columns, props.board.id, props.labels);
+const { attachAssignee, detachAssignee } = useBoardAssignees(columns);
+
 // Component con inject để ẩn nút sửa với viewer/khách mà không phải truyền props xuyên nhiều tầng:
 //   const permissions = inject('boardPermissions');  // permissions.canEdit (ref)
 //   const lists = inject('boardLists');              // createList, renameList, archiveList, deleteList
 //   const tasks = inject('boardTasks');              // createTask, loadTask, updateTask, archiveTask, deleteTask
 //   const drag = inject('boardDrag');               // kéo thả (bước 10): moving (ref), start, setTasks, taskChanged
+//   const labels = inject('boardLabels');            // labels (ref), colors (ref), createLabel, updateLabel, deleteLabel, attachLabel, detachLabel
+//   const people = inject('boardAssignees');         // members (ref), attachAssignee, detachAssignee
 //   const openTask = inject('openTask');             // openTask(taskId) => mở modal chi tiết thẻ
 //   const notify = inject('notify');                 // notify('Nội dung lỗi') => thông báo nổi
 provide('boardPermissions', {
@@ -54,6 +69,17 @@ const activeLocation = computed(() => {
 const activeTask = computed(() => activeLocation.value?.task ?? null);
 // Tên cột hiện tại của thẻ đang mở: lấy từ columns nên luôn đúng sau khi kéo thả (kể cả khi rollback).
 const activeListName = computed(() => activeLocation.value?.list.name ?? '');
+
+provide('boardLabels', {
+    labels: labelActions.labels,
+    colors: computed(() => props.labelColors),
+    createLabel: labelActions.createLabel,
+    updateLabel: labelActions.updateLabel,
+    deleteLabel: labelActions.deleteLabel,
+    attachLabel: labelActions.attachLabel,
+    detachLabel: labelActions.detachLabel,
+});
+provide('boardAssignees', { members: computed(() => props.members), attachAssignee, detachAssignee });
 
 provide('openTask', (taskId) => {
     openTaskId.value = taskId;

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\BoardVisibility;
 use App\Enums\WorkspaceRole;
 use App\Models\Board;
+use App\Models\Label;
 use App\Models\TaskList;
 use App\Models\User;
 use App\Models\Workspace;
@@ -110,11 +111,14 @@ class BoardService
      */
     public function loadKanban(Board $board): Board
     {
-        return $board->load([
+        $board->load([
             'activeTaskLists.activeTasks' => fn ($tasks) => $tasks
                 ->with(['labels', 'assignees'])
                 ->withCount(['comments', 'attachments']),
         ]);
+
+        // Tất cả nhãn của bảng (kể cả nhãn chưa gán thẻ nào) cho popover chọn nhãn, theo thứ tự tạo.
+        return $board->loadMissing(['labels' => fn ($labels) => $labels->orderBy('id')]);
     }
 
     /**
@@ -126,9 +130,12 @@ class BoardService
      * @param  bool            $canEdit  người xem có sửa được cột/thẻ không. Do BoardPolicy::editCards quyết
      *                                   định (một nguồn duy nhất, cùng quy tắc với TaskListPolicy...) nên
      *                                   Controller tính rồi truyền vào; Vue chỉ dùng để ẩn/hiện nút.
+     * @param  iterable<User>  $assignable  những người có thể được giao thẻ (AssigneeService::candidates). Chỉ
+     *                                      cần cho người sửa được: Controller truyền rỗng cho viewer/khách để không
+     *                                      đưa danh sách thành viên cho người không dùng đến.
      * @return array<string, mixed>
      */
-    public function kanbanProps(Board $board, ?WorkspaceRole $role, bool $canEdit): array
+    public function kanbanProps(Board $board, ?WorkspaceRole $role, bool $canEdit, iterable $assignable = []): array
     {
         return [
             'board' => [
@@ -138,6 +145,19 @@ class BoardService
             ],
             'role' => $role?->value,
             'canEdit' => $canEdit,
+            // Nhãn của bảng + bảng màu để tạo nhãn mới (nguồn duy nhất: config/planin.php) + người có thể được giao.
+            'labels' => $board->labels
+                ->map(fn (Label $label) => KanbanPayload::label($label))
+                ->values()
+                ->all(),
+            'labelColors' => collect(config('planin.label_colors', []))
+                ->map(fn (string $name, string $value) => ['value' => $value, 'name' => $name])
+                ->values()
+                ->all(),
+            'members' => collect($assignable)
+                ->map(fn (User $user) => KanbanPayload::user($user))
+                ->values()
+                ->all(),
             'lists' => $board->activeTaskLists
                 ->map(fn (TaskList $list) => KanbanPayload::list($list))
                 ->values()

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Board;
 use App\Models\Task;
 use App\Models\TaskList;
 use App\Models\User;
@@ -23,20 +24,18 @@ class TaskService
      * Các trường còn lại lấy mặc định của DB (độ ưu tiên 'medium', chưa hoàn thành, không hạn chót).
      */
     public function create(TaskList $list, User $creator, string $title): Task
-    {
-        return DB::transaction(function () use ($list, $creator, $title) {
-            // Khóa dòng cột để hai request thêm thẻ cùng lúc không cấp trùng position
-            // (SQLite bỏ qua khóa, MySQL/PostgreSQL có tác dụng).
-            TaskList::whereKey($list->getKey())->lockForUpdate()->value('id');
+{
+    return DB::transaction(function () use ($list, $creator, $title) {
+        Board::query()->whereKey($list->board_id)->lockForUpdate()->value('id');
 
-            return Task::create([
-                'task_list_id' => $list->getKey(),
-                'user_id' => $creator->getKey(),
-                'title' => $title,
-                'position' => $this->nextPosition($list),
-            ]);
-        });
-    }
+        return Task::create([
+            'task_list_id' => $list->getKey(),
+            'user_id' => $creator->getKey(),
+            'title' => $title,
+            'position' => $this->nextPosition($list),
+        ]);
+    });
+}
 
     /**
      * Sửa thẻ. CHỈ áp dụng các khóa có mặt trong $data (khóa vắng = giữ nguyên):

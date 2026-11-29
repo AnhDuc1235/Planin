@@ -1,9 +1,14 @@
 <script setup>
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import AssigneePopover from '@/components/AssigneePopover.vue';
+import LabelPopover from '@/components/LabelPopover.vue';
+import UserAvatar from '@/components/UserAvatar.vue';
+import { readableTextColor } from '@/lib/colors';
 import { dueInfo, toInputValue } from '@/lib/dates';
 
-// Modal chi tiết thẻ (khung ban đầu: tiêu đề, mô tả, hạn chót). Mọi người xem được bảng đều mở được;
-// chỉ người có quyền sửa (canEdit) thấy ô nhập và các nút lưu/lưu trữ/xóa, còn lại chỉ đọc.
+// Modal chi tiết thẻ (tiêu đề, mô tả, hạn chót, nhãn, người được giao). Mọi người xem được bảng đều mở được;
+// chỉ người có quyền sửa (canEdit) thấy ô nhập, nút chọn nhãn/người và các nút lưu/lưu trữ/xóa, còn lại chỉ đọc.
+// Nhãn và người được giao đọc thẳng từ `task` (thẻ trên bảng) nên gán/gỡ ở popover hiện ngay trên cả modal lẫn thẻ.
 // `task` là thẻ trên bảng (reactive): khi thẻ bị lưu trữ/xóa, BoardPage tự đóng modal.
 const props = defineProps({
     task: { type: Object, required: true },
@@ -30,6 +35,22 @@ const actionError = ref('');
 const confirmDiscard = ref(false);
 const confirmDelete = ref(false);
 const busy = ref(false);
+
+// Popover đang mở: 'labels' | 'assignees' | null. Mỗi popover nằm trong một vùng gốc để biết khi nào bấm ra ngoài.
+const activePopover = ref(null);
+const labelsRoot = ref(null);
+const assigneesRoot = ref(null);
+
+function togglePopover(name) {
+    activePopover.value = activePopover.value === name ? null : name;
+}
+
+function onDocumentPointerDown(event) {
+    if (!activePopover.value) return;
+
+    const root = activePopover.value === 'labels' ? labelsRoot.value : assigneesRoot.value;
+    if (root && !root.contains(event.target)) activePopover.value = null;
+}
 
 const dialog = ref(null);
 const titleInput = ref(null);
@@ -136,6 +157,11 @@ function onTitleEnter(event) {
 function onDocumentKeydown(event) {
     if (event.key === 'Escape') {
         event.preventDefault();
+        // Đang mở popover thì Esc chỉ đóng popover, lần sau mới đóng modal.
+        if (activePopover.value) {
+            activePopover.value = null;
+            return;
+        }
         requestClose();
     }
 }
@@ -168,12 +194,14 @@ function onDialogKeydown(event) {
 onMounted(() => {
     opener = document.activeElement;
     document.addEventListener('keydown', onDocumentKeydown);
+    document.addEventListener('pointerdown', onDocumentPointerDown);
     dialog.value?.focus();
     load();
 });
 
 onBeforeUnmount(() => {
     document.removeEventListener('keydown', onDocumentKeydown);
+    document.removeEventListener('pointerdown', onDocumentPointerDown);
     clearTimeout(savedTimer);
     opener?.focus?.(); // trả focus về thẻ đã mở modal
 });
@@ -235,6 +263,68 @@ onBeforeUnmount(() => {
                     </p>
 
                     <template v-else>
+                        <!-- Nhãn và người được giao: đọc từ `task` nên cập nhật ngay khi gán/gỡ. -->
+                        <div class="grid gap-5 sm:grid-cols-2">
+                            <section>
+                                <h3 class="mb-1.5 text-sm font-semibold text-[#091E42]">Nhãn</h3>
+                                <div ref="labelsRoot" class="relative">
+                                    <ul class="flex flex-wrap items-center gap-1.5">
+                                        <li v-for="label in task.labels" :key="label.id" class="max-w-full">
+                                            <span
+                                                class="block max-w-full truncate rounded px-2.5 py-1 text-xs font-semibold"
+                                                :style="{ backgroundColor: label.color, color: readableTextColor(label.color) }"
+                                                :title="label.name"
+                                            >
+                                                {{ label.name }}
+                                            </span>
+                                        </li>
+                                        <li v-if="canEdit">
+                                            <button
+                                                type="button"
+                                                aria-haspopup="true"
+                                                :aria-expanded="activePopover === 'labels'"
+                                                class="rounded bg-black/5 px-2.5 py-1 text-xs font-medium text-gray-700 transition hover:bg-black/10"
+                                                @click="togglePopover('labels')"
+                                            >
+                                                {{ task.labels.length ? 'Sửa nhãn' : '+ Thêm nhãn' }}
+                                            </button>
+                                        </li>
+                                    </ul>
+                                    <p v-if="!task.labels.length && !canEdit" class="text-sm text-gray-500">Chưa có nhãn.</p>
+                                    <LabelPopover v-if="activePopover === 'labels'" :task="task" @close="activePopover = null" />
+                                </div>
+                            </section>
+
+                            <section>
+                                <h3 class="mb-1.5 text-sm font-semibold text-[#091E42]">Người được giao</h3>
+                                <div ref="assigneesRoot" class="relative">
+                                    <ul class="flex flex-wrap items-center gap-2">
+                                        <li
+                                            v-for="user in task.assignees"
+                                            :key="user.id"
+                                            class="flex max-w-full items-center gap-1.5 rounded-full bg-white py-0.5 pl-0.5 pr-2.5 text-sm text-[#091E42] shadow-sm"
+                                        >
+                                            <UserAvatar :user="user" />
+                                            <span class="truncate">{{ user.name }}</span>
+                                        </li>
+                                        <li v-if="canEdit">
+                                            <button
+                                                type="button"
+                                                aria-haspopup="true"
+                                                :aria-expanded="activePopover === 'assignees'"
+                                                class="rounded bg-black/5 px-2.5 py-1 text-xs font-medium text-gray-700 transition hover:bg-black/10"
+                                                @click="togglePopover('assignees')"
+                                            >
+                                                {{ task.assignees.length ? 'Sửa người' : '+ Giao việc' }}
+                                            </button>
+                                        </li>
+                                    </ul>
+                                    <p v-if="!task.assignees.length && !canEdit" class="text-sm text-gray-500">Chưa giao cho ai.</p>
+                                    <AssigneePopover v-if="activePopover === 'assignees'" :task="task" @close="activePopover = null" />
+                                </div>
+                            </section>
+                        </div>
+
                         <section>
                             <h3 class="mb-1.5 text-sm font-semibold text-[#091E42]">Hạn chót</h3>
                             <div v-if="canEdit" class="flex flex-wrap items-center gap-2">

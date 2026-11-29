@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Label;
 use App\Models\Task;
 use App\Models\TaskList;
 use App\Models\User;
@@ -55,6 +56,30 @@ final class KanbanPayload
         ];
     }
 
+    /** Nhãn: dùng cho danh sách nhãn của bảng, nhãn trên thẻ và phản hồi tạo/sửa nhãn. */
+    public static function label(Label $label): array
+    {
+        return [
+            'id' => $label->getKey(),
+            'name' => $label->name,
+            'color' => $label->color,
+        ];
+    }
+
+    /**
+     * Người dùng (người được giao, thành viên có thể chọn): CHỈ id, tên, chữ viết tắt, ảnh. Không có email
+     * hay vai trò, vì bảng 'public' xem được bởi mọi người đã đăng nhập.
+     */
+    public static function user(User $user): array
+    {
+        return [
+            'id' => $user->getKey(),
+            'name' => $user->name,
+            'initials' => $user->initials,
+            'avatar_url' => $user->avatar_url,
+        ];
+    }
+
     public static function task(Task $task): array
     {
         return [
@@ -64,20 +89,11 @@ final class KanbanPayload
             'due_date' => $task->due_date?->toIso8601String(),
             'completed_at' => $task->completed_at?->toIso8601String(),
             'labels' => $task->labels
-                ->map(fn ($label) => [
-                    'id' => $label->getKey(),
-                    'name' => $label->name,
-                    'color' => $label->color,
-                ])
+                ->map(fn (Label $label) => self::label($label))
                 ->values()
                 ->all(),
             'assignees' => $task->assignees
-                ->map(fn (User $user) => [
-                    'id' => $user->getKey(),
-                    'name' => $user->name,
-                    'initials' => $user->initials,
-                    'avatar_url' => $user->avatar_url,
-                ])
+                ->map(fn (User $user) => self::user($user))
                 ->values()
                 ->all(),
             'comments_count' => (int) $task->comments_count,
