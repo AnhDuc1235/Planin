@@ -2,14 +2,8 @@
 
 namespace App\Providers;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\ServiceProvider;
-
-// Source - https://stackoverflow.com/a/64372904
-// Posted by Sok Chanty
-// Retrieved 2026-08-28, License - CC BY-SA 4.0
-
-
-use Illuminate\Pagination\Paginator;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -23,9 +17,13 @@ class AppServiceProvider extends ServiceProvider
 
     /**
      * Bootstrap any application services.
+     * (Phân trang dùng view Tailwind mặc định của Laravel, không dùng Bootstrap.)
      */
     public function boot(): void
     {
-        Paginator::useBootstrapFive();
+        // Ngoài production: truy cập quan hệ chưa eager load trên một tập model sẽ ném
+        // LazyLoadingViolationException => phát hiện N+1 ngay khi phát triển.
+        // Production không bật để một lỗi sót không làm sập trang.
+        Model::preventLazyLoading(! $this->app->environment('production'));
     }
 }
