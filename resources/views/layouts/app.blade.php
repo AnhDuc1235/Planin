@@ -12,10 +12,6 @@
 @extends('layouts.base')
 
 @section('body')
-    @push('head')
-        @vite(['resources/js/app.js'])
-    @endpush
-
     <div class="min-h-screen bg-white text-[#091E42] flex flex-col font-sans w-full">
 
         {{-- 1. Thanh header --}}

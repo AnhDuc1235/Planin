@@ -22,7 +22,7 @@ class PlaninSeeder extends Seeder
 
     /** Nhãn mẫu cho mỗi bảng. */
     private const LABELS = [
-        ['Thiết kế', '#AA6ADA'],
+        ['Thiết kế', '#5865F2'],
         ['Lập trình', '#61BD4F'],
         ['Kiểm thử', '#FF9F1A'],
         ['Tài liệu', '#0079BF'],
@@ -80,7 +80,7 @@ class PlaninSeeder extends Seeder
             [
                 'name' => 'Kế hoạch dự án chính',
                 'description' => 'Không gian làm việc quản lý dự án Planin.',
-                'color' => '#AA6ADA',
+                'color' => '#5865F2',
                 'visibility' => 'private',
                 'owner' => $admin,
                 // Thêm 1 bảng đã lưu trữ để thử trang "Bảng đã lưu trữ" / khôi phục.

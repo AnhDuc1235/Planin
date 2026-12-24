@@ -4,9 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AccountTest extends TestCase
@@ -19,7 +17,6 @@ class AccountTest extends TestCase
             'name' => 'Nguyễn Văn A',
             'email' => 'vana@example.com',
             'password' => 'matkhau123',
-            'password_confirmation' => 'matkhau123',
         ], $overrides);
     }
 
@@ -55,11 +52,6 @@ class AccountTest extends TestCase
 
         $this->post(route('register.post'), $this->validRegistration([
             'password' => 'ngan',
-            'password_confirmation' => 'ngan',
-        ]))->assertSessionHasErrors('password');
-
-        $this->post(route('register.post'), $this->validRegistration([
-            'password_confirmation' => 'khac-hoan-toan',
         ]))->assertSessionHasErrors('password');
 
         $this->post(route('register.post'), [])->assertSessionHasErrors(['name', 'email', 'password']);
@@ -108,137 +100,6 @@ class AccountTest extends TestCase
         $fresh = $user->fresh();
         $this->assertSame('giu@example.com', $fresh->email);
         $this->assertSame('member', $fresh->role);
-    }
-
-    public function test_user_can_upload_avatar(): void
-{
-    Storage::fake('public');
-
-    $user = User::factory()->create();
-
-    $this->actingAs($user)
-        ->put(route('account.update'), [
-            'name' => $user->name,
-            'avatar' => UploadedFile::fake()->image('a.jpg', 200, 200),
-        ])
-        ->assertSessionHasNoErrors();
-
-    $avatar = $user->fresh()->avatar;
-
-    $this->assertNotNull($avatar);
-    Storage::disk('public')->assertExists($avatar);
-}
-
-public function test_user_can_replace_avatar(): void
-{
-    Storage::fake('public');
-
-    $user = User::factory()->create();
-
-    $first = UploadedFile::fake()->image('a.jpg');
-
-    $user->avatar = $first->store('avatars', 'public');
-    $user->save();
-
-    $oldAvatar = $user->avatar;
-
-    $this->actingAs($user)
-        ->put(route('account.update'), [
-            'name' => $user->name,
-            'avatar' => UploadedFile::fake()->image('b.png'),
-        ])
-        ->assertSessionHasNoErrors();
-
-    $newAvatar = $user->fresh()->avatar;
-
-    $this->assertNotSame($oldAvatar, $newAvatar);
-
-    Storage::disk('public')->assertMissing($oldAvatar);
-    Storage::disk('public')->assertExists($newAvatar);
-}
-
-public function test_user_can_remove_avatar(): void
-{
-    Storage::fake('public');
-
-    $user = User::factory()->create();
-
-    $user->avatar = UploadedFile::fake()
-        ->image('a.jpg')
-        ->store('avatars', 'public');
-
-    $user->save();
-
-    $oldAvatar = $user->avatar;
-
-    $this->actingAs($user)
-        ->put(route('account.update'), [
-            'name' => $user->name,
-            'remove_avatar' => '1',
-        ])
-        ->assertSessionHasNoErrors();
-
-    $this->assertNull($user->fresh()->avatar);
-
-    Storage::disk('public')->assertMissing($oldAvatar);
-}
-
-    public function test_user_can_upload_replace_and_remove_avatar(): void
-    {
-        if (! extension_loaded('gd')) {
-            $this->markTestSkipped('Kiểm tra ảnh avatar cần PHP GD.');
-        }
-
-            Storage::fake('public');
-            $user = User::factory()->create();
-
-            $this->actingAs($user)->put(route('account.update'), [
-                'name' => $user->name,
-                'avatar' => UploadedFile::fake()->image('a.jpg', 200, 200),
-            ])->assertSessionHasNoErrors();
-
-            $first = $user->fresh()->avatar;
-            $this->assertNotNull($first);
-            Storage::disk('public')->assertExists($first);
-
-            // Thay ảnh -> file cũ bị xóa.
-            $this->put(route('account.update'), [
-                'name' => $user->name,
-                'avatar' => UploadedFile::fake()->image('b.png', 200, 200),
-            ]);
-
-            $second = $user->fresh()->avatar;
-            $this->assertNotSame($first, $second);
-            Storage::disk('public')->assertMissing($first);
-            Storage::disk('public')->assertExists($second);
-
-            // Xóa ảnh.
-            $this->put(route('account.update'), ['name' => $user->name, 'remove_avatar' => '1']);
-
-            $this->assertNull($user->fresh()->avatar);
-            Storage::disk('public')->assertMissing($second);
-    }
-
-    public function test_avatar_must_be_a_small_raster_image(): void
-    {
-        if (! extension_loaded('gd')) {
-            $this->markTestSkipped('Kiểm tra ảnh avatar cần PHP GD.');
-        }
-
-        Storage::fake('public');
-        $user = User::factory()->create();
-
-        $this->actingAs($user)->put(route('account.update'), [
-            'name' => $user->name,
-            'avatar' => UploadedFile::fake()->create('doc.pdf', 10, 'application/pdf'),
-        ])->assertSessionHasErrors('avatar');
-
-        $this->put(route('account.update'), [
-            'name' => $user->name,
-            'avatar' => UploadedFile::fake()->image('lon.jpg', 200, 200)->size(3000), // 3000 KB > 2 MB
-        ])->assertSessionHasErrors('avatar');
-
-        $this->assertNull($user->fresh()->avatar);
     }
 
     // ---------------------------- ĐỔI MẬT KHẨU ----------------------------

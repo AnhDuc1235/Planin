@@ -2,9 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Attachment;
 use App\Models\Task;
 use App\Models\TaskList;
-use App\Services\AttachmentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -20,38 +20,32 @@ class AttachmentTest extends TestCase
     {
         parent::setUp();
         $this->setUpBoardFixtures();
-        Storage::fake(AttachmentService::DISK);
+        Storage::fake(Attachment::DISK);
     }
 
     public function test_user_can_upload_download_and_delete_private_attachment(): void
     {
         $task = $this->makeTask();
 
-        $response = $this->actingAs($this->admin)
+        $this->actingAs($this->admin)
             ->post(route('tasks.attachments.store', $task), [
                 'file' => UploadedFile::fake()->createWithContent('project-notes.txt', 'Private attachment contents'),
             ])
-            ->assertCreated()
-            ->assertJsonMissingPath('attachment.file_path');
+            ->assertRedirect();
 
-        $attachment = $response->json('attachment');
         $stored = $task->attachments()->firstOrFail();
-
-        $this->assertSame('project-notes.txt', $attachment['file_name']);
-        $this->assertSame(1, $attachment['file_size']);
+        $this->assertSame('project-notes.txt', $stored->file_name);
         $this->assertSame($this->admin->id, $stored->user_id);
-        Storage::disk(AttachmentService::DISK)->assertExists($stored->file_path);
-        $this->getJson(route('tasks.show', $task))->assertJsonPath('task.attachments_count', 1);
+        Storage::disk(Attachment::DISK)->assertExists($stored->file_path);
 
         $this->get(route('attachments.download', $stored))
             ->assertOk()
             ->assertDownload('project-notes.txt');
 
-        $this->deleteJson(route('attachments.destroy', $stored))->assertNoContent();
+        $this->delete(route('attachments.destroy', $stored))->assertRedirect();
 
         $this->assertDatabaseMissing('attachments', ['id' => $stored->id]);
-        Storage::disk(AttachmentService::DISK)->assertMissing($stored->file_path);
-        $this->getJson(route('tasks.show', $task))->assertJsonPath('task.attachments_count', 0);
+        Storage::disk(Attachment::DISK)->assertMissing($stored->file_path);
     }
 
     public function test_unsupported_and_oversized_files_are_rejected(): void
@@ -59,17 +53,14 @@ class AttachmentTest extends TestCase
         $task = $this->makeTask();
 
         $this->actingAs($this->admin)
-            ->withHeader('Accept', 'application/json')
             ->post(route('tasks.attachments.store', $task), [
                 'file' => UploadedFile::fake()->createWithContent('script.php', '<?php echo "no";'),
             ])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('file');
+            ->assertSessionHasErrors('file');
 
         $this->post(route('tasks.attachments.store', $task), [
             'file' => UploadedFile::fake()->create('large.txt', 10241, 'text/plain'),
-        ])->assertUnprocessable()
-            ->assertJsonValidationErrors('file');
+        ])->assertSessionHasErrors('file');
 
         $this->assertDatabaseCount('attachments', 0);
     }
@@ -80,15 +71,15 @@ class AttachmentTest extends TestCase
         $attachment = $task->attachments()->create([
             'user_id' => $this->admin->id,
             'file_name' => 'read-only.txt',
-            'file_path' => 'tasks/'.$task->id.'/read-only.txt',
+            'file_path' => 'tasks/' . $task->id . '/read-only.txt',
             'file_size' => 1,
         ]);
-        Storage::disk(AttachmentService::DISK)->put($attachment->file_path, 'contents');
+        Storage::disk(Attachment::DISK)->put($attachment->file_path, 'contents');
 
         $this->actingAs($this->viewer)
-            ->getJson(route('tasks.attachments.index', $task))
+            ->get(route('boards.show', ['board' => $task->taskList->board_id, 'task' => $task->id]))
             ->assertOk()
-            ->assertJsonPath('attachments.0.file_name', 'read-only.txt');
+            ->assertSee('read-only.txt');
 
         $this->get(route('attachments.download', $attachment))
             ->assertOk()
@@ -96,9 +87,9 @@ class AttachmentTest extends TestCase
 
         $this->post(route('tasks.attachments.store', $task), [
             'file' => UploadedFile::fake()->createWithContent('blocked.txt', 'contents'),
-        ], ['Accept' => 'application/json'])->assertForbidden();
+        ])->assertForbidden();
 
-        $this->deleteJson(route('attachments.destroy', $attachment))->assertForbidden();
+        $this->delete(route('attachments.destroy', $attachment))->assertForbidden();
         $this->assertDatabaseHas('attachments', ['id' => $attachment->id]);
     }
 
@@ -108,24 +99,27 @@ class AttachmentTest extends TestCase
         $attachment = $task->attachments()->create([
             'user_id' => $this->admin->id,
             'file_name' => 'missing.txt',
-            'file_path' => 'tasks/'.$task->id.'/missing.txt',
+            'file_path' => 'tasks/' . $task->id . '/missing.txt',
             'file_size' => 1,
         ]);
 
-        $this->actingAs($this->admin)
-            ->get(route('attachments.download', $attachment))
-            ->assertNotFound();
-
-        $this->deleteJson(route('attachments.destroy', $attachment))->assertNoContent();
+        $this->actingAs($this->admin)->get(route('attachments.download', $attachment))->assertNotFound();
+        $this->delete(route('attachments.destroy', $attachment))->assertRedirect();
         $this->assertDatabaseMissing('attachments', ['id' => $attachment->id]);
     }
 
-    public function test_users_without_task_visibility_cannot_read_attachments(): void
+    public function test_users_without_task_visibility_cannot_download_attachments(): void
     {
         $task = $this->makeTask();
+        $attachment = $task->attachments()->create([
+            'user_id' => $this->admin->id,
+            'file_name' => 'secret.txt',
+            'file_path' => 'tasks/' . $task->id . '/secret.txt',
+            'file_size' => 1,
+        ]);
 
         $this->actingAs($this->outsider)
-            ->getJson(route('tasks.attachments.index', $task))
+            ->get(route('attachments.download', $attachment))
             ->assertForbidden();
     }
 

@@ -7,17 +7,8 @@ use App\Models\TaskList;
 use App\Models\User;
 
 /**
- * Quyền thao tác CỘT. Mọi quyền đều dựa vào BoardPolicy::editCards (member trở lên, xem được bảng,
- * bảng chưa lưu trữ) nên viewer, khách xem bảng public và người ngoài workspace đều bị từ chối.
- *
- *   create  : thêm cột vào bảng                  (gọi can('create', [TaskList::class, $board]))
- *   update  : đổi tên cột   - chỉ cột đang hoạt động
- *   archive : lưu trữ cột   - chỉ cột đang hoạt động
- *   restore : khôi phục cột - bảng chứa nó còn hoạt động
- *   delete  : xóa cột       - cả cột đang hoạt động lẫn đã lưu trữ (xóa từ trang lưu trữ, bước 13.3)
- *
- * Cột/bảng đã xóa mềm không còn tồn tại với route binding (404); nếu bảng bị xóa sau khi nạp thì
- * $list->board là null => từ chối.
+ * Phân quyền Cột công việc (TaskList):
+ * Mọi thao tác trên cột đều yêu cầu quyền editCards trên bảng (member trở lên, bảng chưa lưu trữ).
  */
 class TaskListPolicy
 {
@@ -28,33 +19,49 @@ class TaskListPolicy
 
     public function update(User $user, TaskList $list): bool
     {
-        return ! $list->isArchived() && $this->editCards($user, $list);
+        if ($list->isArchived()) {
+            return false;
+        }
+
+        return $this->canEditBoard($user, $list);
     }
 
     public function archive(User $user, TaskList $list): bool
     {
-        return ! $list->isArchived() && $this->editCards($user, $list);
+        if ($list->isArchived()) {
+            return false;
+        }
+
+        return $this->canEditBoard($user, $list);
     }
 
     public function restore(User $user, TaskList $list): bool
     {
-        $board = $list->board;
+        if (! $list->isArchived()) {
+            return false;
+        }
 
-        return $list->isArchived()
-            && $board !== null
-            && ! $board->isArchived()
-            && $user->can('editCards', $board);
+        $board = $list->board;
+        if ($board === null || $board->isArchived()) {
+            return false;
+        }
+
+        return $user->can('editCards', $board);
     }
 
     public function delete(User $user, TaskList $list): bool
     {
-        return $this->editCards($user, $list);
+        return $this->canEditBoard($user, $list);
     }
 
-    private function editCards(User $user, TaskList $list): bool
+    private function canEditBoard(User $user, TaskList $list): bool
     {
         $board = $list->board;
 
-        return $board !== null && $user->can('editCards', $board);
+        if ($board === null) {
+            return false;
+        }
+
+        return $user->can('editCards', $board);
     }
 }

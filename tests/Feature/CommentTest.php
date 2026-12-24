@@ -24,18 +24,22 @@ class CommentTest extends TestCase
         $task = $this->makeTask();
 
         $this->actingAs($this->admin)
-            ->postJson(route('tasks.comments.store', $task), ['content' => '  A note  '])
-            ->assertCreated()
-            ->assertJsonPath('comment.content', 'A note')
-            ->assertJsonPath('comment.user.id', $this->admin->id);
+            ->post(route('tasks.comments.store', $task), ['content' => '  A note  '])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('comments', [
+            'task_id' => $task->id,
+            'user_id' => $this->admin->id,
+            'content' => 'A note',
+        ]);
 
         $this->actingAs($this->viewer)
-            ->getJson(route('tasks.comments.index', $task))
+            ->get(route('boards.show', ['board' => $task->taskList->board_id, 'task' => $task->id]))
             ->assertOk()
-            ->assertJsonCount(1, 'comments');
+            ->assertSee('A note');
 
         $this->actingAs($this->viewer)
-            ->postJson(route('tasks.comments.store', $task), ['content' => 'Viewer note'])
+            ->post(route('tasks.comments.store', $task), ['content' => 'Viewer note'])
             ->assertForbidden();
     }
 
@@ -48,26 +52,24 @@ class CommentTest extends TestCase
         ]);
 
         $this->actingAs($this->member)
-            ->putJson(route('comments.update', $comment), ['content' => 'Changed'])
+            ->put(route('comments.update', $comment), ['content' => 'Changed'])
             ->assertForbidden();
 
         $this->actingAs($this->member)
-            ->deleteJson(route('comments.destroy', $comment))
+            ->delete(route('comments.destroy', $comment))
             ->assertForbidden();
 
-        $this->assertDatabaseHas('comments', [
-            'id' => $comment->id,
-            'content' => 'Original',
-        ]);
+        $this->assertDatabaseHas('comments', ['id' => $comment->id, 'content' => 'Original']);
 
         $this->actingAs($this->admin)
-            ->putJson(route('comments.update', $comment), ['content' => 'Changed'])
-            ->assertOk()
-            ->assertJsonPath('comment.content', 'Changed');
+            ->put(route('comments.update', $comment), ['content' => 'Changed'])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('comments', ['id' => $comment->id, 'content' => 'Changed']);
 
         $this->actingAs($this->admin)
-            ->deleteJson(route('comments.destroy', $comment))
-            ->assertNoContent();
+            ->delete(route('comments.destroy', $comment))
+            ->assertRedirect();
 
         $this->assertDatabaseMissing('comments', ['id' => $comment->id]);
     }

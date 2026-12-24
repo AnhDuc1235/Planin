@@ -8,7 +8,7 @@
     <button
         type="button"
         onclick="location.reload()"
-        class="px-4 py-2.5 rounded-md bg-[#AA6ADA] hover:bg-[#9252c4] text-white text-sm font-semibold transition"
+        class="px-4 py-2.5 rounded-md bg-[#5865F2] hover:bg-[#4752C4] text-white text-sm font-semibold transition"
     >Tải lại trang</button>
     <a
         href="{{ route('login') }}"

@@ -3,16 +3,17 @@
 @section('title', 'Đặt lại mật khẩu - Planin')
 
 @section('content')
-<div class="min-h-screen flex flex-col font-sans bg-white text-gray-800">
+<div class="min-h-screen flex flex-col font-sans bg-white text-[#091E42]">
 
     @include('layouts.navbar')
 
     <main class="flex-1">
         <div
-          class="min-h-[calc(100vh-64px)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-cover bg-center bg-no-repeat"
-          style="background-image: url('/asset/bg-auth.jpg');"
+          class="min-h-[calc(100vh-64px)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-cover bg-center bg-no-repeat relative"
+          style="background-image: url('/asset/hero-discord-bg.jpg');"
         >
-          <div class="max-w-sm w-full bg-white p-8 rounded-xl border border-gray-200">
+          <div class="absolute inset-0 bg-[#1E1F22]/45"></div>
+          <div class="relative z-10 max-w-sm w-full bg-white p-8 rounded-xl border border-gray-200 shadow-2xl">
 
             <div class="flex justify-center mb-5">
               <a href="/" class="cursor-pointer">
@@ -47,7 +48,7 @@
                   name="email"
                   value="{{ old('email', $email) }}"
                   required
-                  class="w-full px-3 py-2 text-sm rounded-md border border-gray-300 focus:outline-none focus:border-[#AA6ADA] bg-white transition"
+                  class="w-full px-3 py-2 text-sm rounded-md border border-gray-300 focus:outline-none focus:border-[#5865F2] bg-white text-[#091E42] transition"
                 />
               </div>
 
@@ -63,7 +64,7 @@
                   autocomplete="new-password"
                   autofocus
                   placeholder="Tối thiểu 8 ký tự"
-                  class="w-full px-3 py-2 text-sm rounded-md border border-gray-300 focus:outline-none focus:border-[#AA6ADA] bg-white transition"
+                  class="w-full px-3 py-2 text-sm rounded-md border border-gray-300 focus:outline-none focus:border-[#5865F2] bg-white text-[#091E42] placeholder-gray-400 transition"
                 />
               </div>
 
@@ -78,13 +79,13 @@
                   minlength="8"
                   autocomplete="new-password"
                   placeholder="Nhập lại mật khẩu mới"
-                  class="w-full px-3 py-2 text-sm rounded-md border border-gray-300 focus:outline-none focus:border-[#AA6ADA] bg-white transition"
+                  class="w-full px-3 py-2 text-sm rounded-md border border-gray-300 focus:outline-none focus:border-[#5865F2] bg-white text-[#091E42] placeholder-gray-400 transition"
                 />
               </div>
 
               <button
                 type="submit"
-                class="w-full mt-2 py-2.5 px-4 bg-[#AA6ADA] hover:bg-[#9252c4] text-white text-sm font-semibold rounded-md transition duration-150 cursor-pointer"
+                class="w-full mt-2 py-2.5 px-4 bg-[#5865F2] hover:bg-[#4752C4] text-white text-sm font-semibold rounded-md transition duration-150 cursor-pointer"
               >
                 Đặt lại mật khẩu
               </button>

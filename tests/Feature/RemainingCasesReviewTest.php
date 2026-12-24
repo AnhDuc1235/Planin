@@ -16,15 +16,10 @@ class RemainingCasesReviewTest extends TestCase
     use RefreshDatabase;
 
     private User $owner;
-
     private User $member;
-
     private User $viewer;
-
     private Workspace $workspace;
-
     private Board $board;
-
     private TaskList $list;
 
     protected function setUp(): void
@@ -57,18 +52,13 @@ class RemainingCasesReviewTest extends TestCase
             ->delete(route('workspaces.destroy', $this->workspace))
             ->assertForbidden();
 
-        $this->assertDatabaseHas('workspaces', [
-            'id' => $this->workspace->id,
-            'deleted_at' => null,
-        ]);
+        $this->assertDatabaseHas('workspaces', ['id' => $this->workspace->id, 'deleted_at' => null]);
     }
 
     public function test_viewer_cannot_change_member_role(): void
     {
         $this->actingAs($this->viewer)
-            ->put(route('workspaces.members.update', [$this->workspace, $this->member]), [
-                'role' => 'admin',
-            ])
+            ->put(route('workspaces.members.update', [$this->workspace, $this->member]), ['role' => 'admin'])
             ->assertForbidden();
 
         $this->assertDatabaseHas('workspace_members', [
@@ -81,9 +71,8 @@ class RemainingCasesReviewTest extends TestCase
     public function test_member_can_rename_list(): void
     {
         $this->actingAs($this->member)
-            ->putJson(route('lists.update', $this->list), ['name' => 'Đang thực hiện'])
-            ->assertOk()
-            ->assertJsonPath('list.name', 'Đang thực hiện');
+            ->put(route('lists.update', $this->list), ['name' => 'Đang thực hiện'])
+            ->assertRedirect();
 
         $this->assertSame('Đang thực hiện', $this->list->fresh()->name);
     }
@@ -91,13 +80,10 @@ class RemainingCasesReviewTest extends TestCase
     public function test_viewer_cannot_create_list(): void
     {
         $this->actingAs($this->viewer)
-            ->postJson(route('lists.store', $this->board), ['name' => 'Không được phép'])
+            ->post(route('lists.store', $this->board), ['name' => 'Không được phép'])
             ->assertForbidden();
 
-        $this->assertDatabaseMissing('task_lists', [
-            'board_id' => $this->board->id,
-            'name' => 'Không được phép',
-        ]);
+        $this->assertDatabaseMissing('task_lists', ['board_id' => $this->board->id, 'name' => 'Không được phép']);
     }
 
     public function test_member_can_archive_and_delete_list(): void
@@ -105,18 +91,14 @@ class RemainingCasesReviewTest extends TestCase
         $archived = TaskList::factory()->create(['board_id' => $this->board->id, 'position' => 1]);
         $deleted = TaskList::factory()->create(['board_id' => $this->board->id, 'position' => 2]);
 
-        $this->actingAs($this->member)
-            ->postJson(route('lists.archive', $archived))
-            ->assertNoContent();
+        $this->actingAs($this->member)->post(route('lists.archive', $archived))->assertRedirect();
         $this->assertNotNull($archived->fresh()->archived_at);
 
-        $this->actingAs($this->member)
-            ->deleteJson(route('lists.destroy', $deleted))
-            ->assertNoContent();
+        $this->actingAs($this->member)->delete(route('lists.destroy', $deleted))->assertRedirect();
         $this->assertSoftDeleted('task_lists', ['id' => $deleted->id]);
     }
 
-    public function test_task_detail_endpoint_returns_modal_fields(): void
+    public function test_task_modal_renders_detail_fields(): void
     {
         $task = Task::factory()->create([
             'task_list_id' => $this->list->id,
@@ -125,11 +107,10 @@ class RemainingCasesReviewTest extends TestCase
         ]);
 
         $this->actingAs($this->viewer)
-            ->getJson(route('tasks.show', $task))
+            ->get(route('boards.show', ['board' => $this->board->id, 'task' => $task->id]))
             ->assertOk()
-            ->assertJsonPath('task.title', 'Modal thẻ')
-            ->assertJsonPath('task.description', 'Mô tả chi tiết')
-            ->assertJsonPath('task.list.id', $this->list->id);
+            ->assertSee('Modal thẻ')
+            ->assertSee('Mô tả chi tiết');
     }
 
     public function test_member_can_update_task_fields(): void
@@ -137,30 +118,25 @@ class RemainingCasesReviewTest extends TestCase
         $task = Task::factory()->create(['task_list_id' => $this->list->id]);
 
         $this->actingAs($this->member)
-            ->putJson(route('tasks.update', $task), [
+            ->put(route('tasks.update', $task), [
                 'title' => 'Tiêu đề mới',
                 'description' => 'Nội dung mới',
                 'due_date' => '2026-12-30T15:00',
                 'completed' => true,
             ])
-            ->assertOk()
-            ->assertJsonPath('task.title', 'Tiêu đề mới')
-            ->assertJsonPath('task.description', 'Nội dung mới')
-            ->assertJsonPath('task.completed_at', fn ($value) => $value !== null);
+            ->assertRedirect();
 
         $this->assertSame('Tiêu đề mới', $task->fresh()->title);
+        $this->assertSame('Nội dung mới', $task->fresh()->description);
         $this->assertNotNull($task->fresh()->completed_at);
     }
 
     public function test_viewer_cannot_update_task(): void
     {
-        $task = Task::factory()->create([
-            'task_list_id' => $this->list->id,
-            'title' => 'Giữ nguyên',
-        ]);
+        $task = Task::factory()->create(['task_list_id' => $this->list->id, 'title' => 'Giữ nguyên']);
 
         $this->actingAs($this->viewer)
-            ->putJson(route('tasks.update', $task), ['title' => 'Không hợp lệ'])
+            ->put(route('tasks.update', $task), ['title' => 'Không hợp lệ'])
             ->assertForbidden();
 
         $this->assertSame('Giữ nguyên', $task->fresh()->title);
@@ -171,37 +147,30 @@ class RemainingCasesReviewTest extends TestCase
         $archived = Task::factory()->create(['task_list_id' => $this->list->id]);
         $deleted = Task::factory()->create(['task_list_id' => $this->list->id]);
 
-        $this->actingAs($this->member)
-            ->postJson(route('tasks.archive', $archived))
-            ->assertNoContent();
+        $this->actingAs($this->member)->post(route('tasks.archive', $archived))->assertRedirect();
         $this->assertNotNull($archived->fresh()->archived_at);
 
-        $this->actingAs($this->member)
-            ->deleteJson(route('tasks.destroy', $deleted))
-            ->assertNoContent();
+        $this->actingAs($this->member)->delete(route('tasks.destroy', $deleted))->assertRedirect();
         $this->assertSoftDeleted('tasks', ['id' => $deleted->id]);
     }
 
     public function test_member_can_create_update_and_delete_label(): void
     {
-        $response = $this->actingAs($this->member)
-            ->postJson(route('labels.store', $this->board), [
+        $this->actingAs($this->member)
+            ->post(route('labels.store', $this->board), [
                 'name' => 'Ưu tiên',
                 'color' => '#aabbcc',
             ])
-            ->assertCreated()
-            ->assertJsonPath('label.color', '#AABBCC');
+            ->assertRedirect();
 
-        $labelId = $response->json('label.id');
-        $label = Label::findOrFail($labelId);
+        $label = Label::where('board_id', $this->board->id)->where('name', 'Ưu tiên')->firstOrFail();
+        $this->assertSame('#AABBCC', $label->color);
 
-        $this->putJson(route('labels.update', $label), [
-            'name' => 'Khẩn cấp',
-            'color' => '#FF0000',
-        ])->assertOk()->assertJsonPath('label.name', 'Khẩn cấp');
+        $this->put(route('labels.update', $label), ['name' => 'Khẩn cấp', 'color' => '#FF0000'])->assertRedirect();
+        $this->assertSame('Khẩn cấp', $label->fresh()->name);
 
-        $this->deleteJson(route('labels.destroy', $label))->assertNoContent();
-        $this->assertDatabaseMissing('labels', ['id' => $labelId]);
+        $this->delete(route('labels.destroy', $label))->assertRedirect();
+        $this->assertDatabaseMissing('labels', ['id' => $label->id]);
     }
 
     public function test_member_can_attach_and_detach_label_from_task(): void
@@ -209,20 +178,11 @@ class RemainingCasesReviewTest extends TestCase
         $task = Task::factory()->create(['task_list_id' => $this->list->id]);
         $label = Label::factory()->create(['board_id' => $this->board->id]);
 
-        $this->actingAs($this->member)
-            ->putJson(route('tasks.labels.attach', [$task, $label]))
-            ->assertNoContent();
-        $this->assertDatabaseHas('task_labels', [
-            'task_id' => $task->id,
-            'label_id' => $label->id,
-        ]);
+        $this->actingAs($this->member)->put(route('tasks.labels.attach', [$task, $label]))->assertRedirect();
+        $this->assertDatabaseHas('task_labels', ['task_id' => $task->id, 'label_id' => $label->id]);
 
-        $this->deleteJson(route('tasks.labels.detach', [$task, $label]))
-            ->assertNoContent();
-        $this->assertDatabaseMissing('task_labels', [
-            'task_id' => $task->id,
-            'label_id' => $label->id,
-        ]);
+        $this->delete(route('tasks.labels.detach', [$task, $label]))->assertRedirect();
+        $this->assertDatabaseMissing('task_labels', ['task_id' => $task->id, 'label_id' => $label->id]);
     }
 
     public function test_member_cannot_assign_task_to_non_workspace_user(): void
@@ -230,25 +190,15 @@ class RemainingCasesReviewTest extends TestCase
         $task = Task::factory()->create(['task_list_id' => $this->list->id]);
         $outsider = User::factory()->create();
 
-        $this->actingAs($this->member)
-            ->putJson(route('tasks.assignees.attach', [$task, $outsider]))
-            ->assertForbidden();
-
-        $this->assertDatabaseMissing('task_assignees', [
-            'task_id' => $task->id,
-            'user_id' => $outsider->id,
-        ]);
+        $this->actingAs($this->member)->put(route('tasks.assignees.attach', [$task, $outsider]))->assertForbidden();
+        $this->assertDatabaseMissing('task_assignees', ['task_id' => $task->id, 'user_id' => $outsider->id]);
     }
 
     public function test_member_can_set_wip_limit_on_existing_list(): void
     {
         $this->actingAs($this->member)
-            ->putJson(route('lists.update', $this->list), [
-                'name' => $this->list->name,
-                'wip_limit' => 2,
-            ])
-            ->assertOk()
-            ->assertJsonPath('list.wip_limit', 2);
+            ->put(route('lists.update', $this->list), ['name' => $this->list->name, 'wip_limit' => 2])
+            ->assertRedirect();
 
         $this->assertSame(2, $this->list->fresh()->wip_limit);
     }
@@ -257,14 +207,8 @@ class RemainingCasesReviewTest extends TestCase
     {
         $task = Task::factory()->create(['task_list_id' => $this->list->id]);
 
-        $this->actingAs($this->owner)
-            ->putJson(route('tasks.assignees.attach', [$task, $this->owner]))
-            ->assertNoContent();
-
-        $this->assertDatabaseHas('task_assignees', [
-            'task_id' => $task->id,
-            'user_id' => $this->owner->id,
-        ]);
+        $this->actingAs($this->owner)->put(route('tasks.assignees.attach', [$task, $this->owner]))->assertRedirect();
+        $this->assertDatabaseHas('task_assignees', ['task_id' => $task->id, 'user_id' => $this->owner->id]);
         $this->assertSame(0, $this->owner->notifications()->count());
     }
 
@@ -273,54 +217,41 @@ class RemainingCasesReviewTest extends TestCase
         $owner = User::factory()->create(['password' => 'password123']);
         $assignee = User::factory()->create();
 
-        $this->post(route('login.post'), [
-            'email' => $owner->email,
-            'password' => 'password123',
-        ])->assertRedirect(route('workspaces.index'));
+        $this->post(route('login.post'), ['email' => $owner->email, 'password' => 'password123'])
+            ->assertRedirect(route('workspaces.index'));
 
-        $this->post(route('workspaces.store'), ['name' => 'E2E Workspace'])
-            ->assertRedirect();
+        $this->post(route('workspaces.store'), ['name' => 'E2E Workspace'])->assertRedirect();
         $workspace = Workspace::where('name', 'E2E Workspace')->firstOrFail();
 
         $this->post(route('workspaces.members.store', $workspace), [
             'email' => $assignee->email,
             'role' => 'member',
         ])->assertRedirect();
+        $invite = $assignee->unreadNotifications()->firstOrFail();
+        $this->actingAs($assignee)->post(route('notifications.accept', $invite->id))->assertRedirect();
+        $this->actingAs($owner);
 
-        $this->post(route('boards.store', $workspace), ['name' => 'E2E Board'])
-            ->assertRedirect();
-        $board = Board::where('workspace_id', $workspace->id)
-            ->where('name', 'E2E Board')
-            ->firstOrFail();
+        $this->post(route('boards.store', $workspace), ['name' => 'E2E Board'])->assertRedirect();
+        $board = Board::where('workspace_id', $workspace->id)->where('name', 'E2E Board')->firstOrFail();
 
-        $listResponse = $this->postJson(route('lists.store', $board), ['name' => 'To do'])
-            ->assertCreated();
-        $list = TaskList::findOrFail($listResponse->json('list.id'));
+        $this->post(route('lists.store', $board), ['name' => 'To do'])->assertRedirect();
+        $list = TaskList::where('board_id', $board->id)->where('name', 'To do')->firstOrFail();
 
-        $firstResponse = $this->postJson(route('tasks.store', $list), ['title' => 'First task'])
-            ->assertCreated();
-        $first = Task::findOrFail($firstResponse->json('task.id'));
-        $secondResponse = $this->postJson(route('tasks.store', $list), ['title' => 'Second task'])
-            ->assertCreated();
-        $second = Task::findOrFail($secondResponse->json('task.id'));
+        $this->post(route('tasks.store', $list), ['title' => 'First task'])->assertRedirect();
+        $this->post(route('tasks.store', $list), ['title' => 'Second task'])->assertRedirect();
+        $first = Task::where('title', 'First task')->firstOrFail();
+        $second = Task::where('title', 'Second task')->firstOrFail();
 
-        $this->putJson(route('tasks.assignees.attach', [$first, $assignee]))
-            ->assertNoContent();
+        $this->put(route('tasks.assignees.attach', [$first, $assignee]))->assertRedirect();
 
         $this->patchJson(route('tasks.move', $first), [
             'to_list_id' => $list->id,
             'position' => 1,
         ])->assertOk();
 
-        $this->get(route('boards.show', $board))->assertOk();
+        $this->get(route('boards.show', $board))->assertOk()->assertSee('First task');
 
-        $this->assertDatabaseHas('task_assignees', [
-            'task_id' => $first->id,
-            'user_id' => $assignee->id,
-        ]);
-        $this->assertSame(
-            [$second->id, $first->id],
-            $list->activeTasks()->pluck('id')->all(),
-        );
+        $this->assertDatabaseHas('task_assignees', ['task_id' => $first->id, 'user_id' => $assignee->id]);
+        $this->assertSame([$second->id, $first->id], $list->activeTasks()->pluck('id')->all());
     }
 }

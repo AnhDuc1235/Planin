@@ -10,6 +10,8 @@ class Attachment extends Model
 {
     use HasFactory;
 
+    public const DISK = 'attachments';
+
     protected $table = 'attachments';
     protected $fillable = [
         'task_id',

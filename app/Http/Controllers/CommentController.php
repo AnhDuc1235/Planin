@@ -2,78 +2,99 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\Comment;
 use App\Models\Task;
-use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 
+/**
+ * Quản lý Bình luận của thẻ (thêm, sửa, xóa).
+ */
 class CommentController extends Controller
 {
-    /** List comments for a task the user can view. */
-    public function index(Task $task): JsonResponse
+    public function store(Request $request, Task $task): RedirectResponse
     {
-        $this->authorize('viewAny', [Comment::class, $task]);
-
-        $comments = $task->comments()
-            ->with('user:id,name')
-            ->orderBy('created_at')
-            ->get();
-
-        return response()->json(['comments' => $comments]);
-    }
-
-    /** Add a comment to a task. */
-    public function store(Request $request, Task $task): JsonResponse
-    {
-        $this->authorize('create', [Comment::class, $task]);
+        $this->authorize('update', $task);
 
         if (is_string($request->input('content'))) {
             $request->merge(['content' => trim($request->input('content'))]);
         }
 
-        $validated = $request->validate([
+        $data = $request->validate([
             'content' => ['required', 'string', 'max:10000'],
+        ], [
+            'content.required' => 'Vui lòng nhập nội dung bình luận.',
         ]);
 
-        $user = $request->user();
-        abort_if($user === null, 401);
-
-        $comment = $task->comments()->create([
-            'user_id' => $user->getAuthIdentifier(),
-            'content' => $validated['content'],
+        $task->comments()->create([
+            'user_id' => $request->user()->getKey(),
+            'content' => $data['content'],
         ]);
-        $comment->load('user:id,name');
 
-        return response()->json(['comment' => $comment], 201);
+        ActivityLog::notifyTaskMembers(
+            $request->user(),
+            $task,
+            $request->user()->name . ' đã bình luận trên thẻ "' . $task->title . '".',
+        );
+
+        $task->loadMissing('taskList');
+        $params = ['board' => $task->taskList->board_id, 'task' => $task->getKey()];
+        if ($request->input('mode') === 'edit') {
+            $params['mode'] = 'edit';
+        }
+
+        return redirect()->route('boards.show', $params)
+            ->with('success', 'Đã thêm bình luận.');
     }
 
-    /** Edit a comment the current user authored. */
-    public function update(Request $request, Comment $comment): JsonResponse
+    public function update(Request $request, Comment $comment): RedirectResponse
     {
-        $this->authorize('update', $comment);
+        $task = $comment->task()->first();
+        abort_unless($task instanceof Task && (int) $comment->user_id === (int) $request->user()->getKey(), 403);
+        $this->authorize('update', $task);
 
         if (is_string($request->input('content'))) {
             $request->merge(['content' => trim($request->input('content'))]);
         }
 
-        $validated = $request->validate([
+        $data = $request->validate([
             'content' => ['required', 'string', 'max:10000'],
+        ], [
+            'content.required' => 'Vui lòng nhập nội dung bình luận.',
         ]);
 
-        $comment->update(['content' => $validated['content']]);
-        $comment->load('user:id,name');
+        $comment->update(['content' => $data['content']]);
+        ActivityLog::notifyTaskMembers(
+            $request->user(),
+            $task,
+            $request->user()->name . ' đã sửa bình luận trên thẻ "' . $task->title . '".',
+        );
+        $task->loadMissing('taskList');
 
-        return response()->json(['comment' => $comment]);
+        return redirect()->route('boards.show', ['board' => $task->taskList->board_id, 'task' => $task->getKey()])
+            ->with('success', 'Đã cập nhật bình luận.');
     }
 
-    /** Delete a comment the current user authored. */
-    public function destroy(Comment $comment): Response
+    public function destroy(Request $request, Comment $comment): RedirectResponse
     {
-        $this->authorize('delete', $comment);
+        $task = $comment->task()->first();
+        abort_unless($task instanceof Task && (int) $comment->user_id === (int) $request->user()->getKey(), 403);
+        $this->authorize('update', $task);
 
         $comment->delete();
+        ActivityLog::notifyTaskMembers(
+            $request->user(),
+            $task,
+            $request->user()->name . ' đã xóa bình luận trên thẻ "' . $task->title . '".',
+        );
+        $task->loadMissing('taskList');
+        $params = ['board' => $task->taskList->board_id, 'task' => $task->getKey()];
+        if ($request->input('mode') === 'edit') {
+            $params['mode'] = 'edit';
+        }
 
-        return response()->noContent();
+        return redirect()->route('boards.show', $params)
+            ->with('success', 'Đã xóa bình luận.');
     }
 }

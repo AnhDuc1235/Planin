@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Support\PlaninEnum;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -79,7 +78,7 @@ class Task extends Model
 
     protected function priorityLabel(): Attribute
     {
-        return Attribute::get(fn () => PlaninEnum::label('task_priority', $this->priority));
+        return Attribute::get(fn () => config('planin.enums.task_priority.' . $this->priority));
     }
 
     public function taskList(): BelongsTo

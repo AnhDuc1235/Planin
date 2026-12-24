@@ -13,7 +13,6 @@ use App\Models\Task;
 use App\Models\TaskList;
 use App\Models\User;
 use App\Models\Workspace;
-use App\Support\PlaninEnum;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -116,11 +115,11 @@ class FoundationTest extends TestCase
 
     public function test_enum_hien_thi_tieng_viet(): void
     {
-        $this->assertSame('Khẩn cấp', PlaninEnum::label('task_priority', 'urgent'));
-        $this->assertSame('Người xem', PlaninEnum::label('workspace_member_role', 'viewer'));
-        $this->assertSame('Không gian làm việc', PlaninEnum::label('board_visibility', 'workspace'));
-        $this->assertSame('Riêng tư', PlaninEnum::label('workspace_visibility', 'private'));
-        $this->assertSame('Quản trị viên', PlaninEnum::label('user_role', 'admin'));
+        $this->assertSame('Khẩn cấp', config('planin.enums.task_priority.urgent'));
+        $this->assertSame('Người xem', Workspace::roleLabel('viewer'));
+        $this->assertSame('Không gian làm việc', config('planin.enums.board_visibility.workspace'));
+        $this->assertSame('Riêng tư', config('planin.enums.workspace_visibility.private'));
+        $this->assertSame('Quản trị viên', config('planin.enums.user_role.admin'));
 
         $task = Task::factory()->create(['priority' => 'high']);
         $this->assertSame('Cao', $task->priority_label);

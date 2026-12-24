@@ -4,7 +4,6 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
-use App\Support\PlaninEnum;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -83,7 +82,7 @@ class User extends Authenticatable
     
     protected function roleLabel(): Attribute
     {
-        return Attribute::get(fn () => PlaninEnum::label('user_role', $this->role));
+        return Attribute::get(fn () => config('planin.enums.user_role.' . $this->role));
     }
 
     public function ownedWorkspaces(): HasMany

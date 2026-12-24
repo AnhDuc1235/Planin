@@ -6,7 +6,6 @@ use App\Models\Board;
 use App\Models\Task;
 use App\Models\TaskList;
 use App\Models\User;
-use App\Support\BoardBackground;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\BuildsBoardFixtures;
@@ -31,7 +30,7 @@ class BoardCrudTest extends TestCase
     {
         return array_merge([
             'name' => 'Bảng thử nghiệm',
-            'background' => BoardBackground::default(),
+            'background' => Board::defaultBackground(),
             'visibility' => 'workspace',
         ], $overrides);
     }
@@ -82,7 +81,7 @@ class BoardCrudTest extends TestCase
 
         $this->assertDatabaseHas('boards', [
             'name' => 'Mặc định',
-            'background' => BoardBackground::default(),
+            'background' => Board::defaultBackground(),
             'visibility' => 'workspace',
         ]);
     }
@@ -118,7 +117,7 @@ class BoardCrudTest extends TestCase
 
     public function test_tao_bang_chap_nhan_preset_va_ma_mau_hex(): void
     {
-        $presets = BoardBackground::values();
+        $presets = array_keys(Board::backgroundPresets());
         $valid = [$presets[0], '#abc', '#123456'];
 
         foreach ($valid as $i => $background) {
@@ -488,14 +487,6 @@ class BoardCrudTest extends TestCase
 
         $this->post(route('boards.star', $board))->assertRedirect();
         $this->assertDatabaseMissing('board_stars', ['user_id' => $this->member->id, 'board_id' => $board->id]);
-    }
-
-    public function test_gan_sao_tra_json_khi_goi_bang_fetch(): void
-    {
-        $board = $this->makeBoard('workspace');
-
-        $this->actingAs($this->viewer)->postJson(route('boards.star', $board))->assertOk()->assertJson(['starred' => true]);
-        $this->postJson(route('boards.star', $board))->assertOk()->assertJson(['starred' => false]);
     }
 
     public function test_khong_gan_sao_duoc_bang_khong_xem_duoc_hoac_da_luu_tru(): void

@@ -2,20 +2,21 @@
 
 namespace App\Models;
 
-use App\Enums\WorkspaceRole;
-use App\Support\PlaninEnum;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Workspace extends Model
 {
     use HasFactory, SoftDeletes;
+
+    public const ROLES = ['admin', 'member', 'viewer'];
+    public const VISIBILITIES = ['private', 'public'];
 
     protected $fillable = [
         'user_id',
@@ -25,37 +26,57 @@ class Workspace extends Model
         'visibility',
     ];
 
-    /** Cache vai trò theo user trong vòng đời của instance (tránh truy vấn lặp khi gọi Policy nhiều lần). */
+    /** Cache vai trò theo user trong vòng đời của instance để tránh truy vấn lặp. */
     private array $roleCache = [];
 
     protected function visibilityLabel(): Attribute
     {
-        return Attribute::get(fn () => PlaninEnum::label('workspace_visibility', $this->visibility));
+        return Attribute::get(fn () => config('planin.enums.workspace_visibility.' . $this->visibility));
     }
 
-    /** Chủ sở hữu = người tạo workspace (workspaces.user_id), không phải một role. */
+    public static function roleOptions(): array
+    {
+        return config('planin.enums.workspace_member_role', []);
+    }
+
+    public static function visibilityOptions(): array
+    {
+        return config('planin.enums.workspace_visibility', []);
+    }
+
+    public static function roleLabel(?string $role): ?string
+    {
+        return $role ? config('planin.enums.workspace_member_role.' . $role, $role) : null;
+    }
+
+    public static function canManageRole(?string $role): bool
+    {
+        return $role === 'admin';
+    }
+
+    public static function canEditRole(?string $role): bool
+    {
+        return in_array($role, ['admin', 'member'], true);
+    }
+
     public function isOwnedBy(User $user): bool
     {
         return (int) $this->user_id === (int) $user->getKey();
     }
 
-    /**
-     * Vai trò của $user trong workspace này (workspace_members.role);
-     * null nếu người đó không phải thành viên.
-     */
-    public function roleOf(User $user): ?WorkspaceRole
+    /** Vai trò của $user trong workspace ('admin', 'member', 'viewer' hoặc null nếu không phải thành viên). */
+    public function roleOf(User $user): ?string
     {
         $key = $user->getKey();
 
         if (! array_key_exists($key, $this->roleCache)) {
             $role = $this->members()->wherePivot('user_id', $key)->first()?->pivot?->role;
-            $this->roleCache[$key] = $role !== null ? WorkspaceRole::tryFrom($role) : null;
+            $this->roleCache[$key] = in_array($role, self::ROLES, true) ? $role : null;
         }
 
         return $this->roleCache[$key];
     }
 
-    /** Gọi sau khi đổi/xóa thành viên trong cùng request để roleOf() không trả dữ liệu cũ. */
     public function forgetRoleCache(): void
     {
         $this->roleCache = [];
@@ -78,7 +99,6 @@ class Workspace extends Model
             ->withTimestamps();
     }
 
-    /** Các bảng đang hoạt động (chưa lưu trữ), mới nhất trước. */
     public function boards(): HasMany
     {
         return $this->hasMany(Board::class)->whereNull('archived_at')->latest();
@@ -89,7 +109,6 @@ class Workspace extends Model
         return $this->hasMany(Board::class)->whereNotNull('archived_at')->latest('archived_at');
     }
 
-    /** Nhãn thuộc các bảng của workspace (nhãn lưu theo bảng). */
     public function labels(): HasManyThrough
     {
         return $this->hasManyThrough(Label::class, Board::class);
