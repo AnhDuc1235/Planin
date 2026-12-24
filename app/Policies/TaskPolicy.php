@@ -9,47 +9,44 @@ use App\Models\TaskList;
 use App\Models\User;
 
 /**
- * Quyền thao tác THẺ. Mọi quyền SỬA đều dựa vào BoardPolicy::editCards (member trở lên, xem được bảng,
- * bảng chưa lưu trữ) nên viewer, khách xem bảng public và người ngoài workspace đều bị từ chối.
- *
- *   view    : mở chi tiết thẻ - ai xem được bảng (viewer và khách xem bảng public cũng xem được, chỉ đọc)
- *   create  : thêm thẻ vào cột    (gọi can('create', [Task::class, $list])) - cột phải còn hoạt động
- *   update  : sửa thẻ             - thẻ và cột chứa nó phải còn hoạt động
- *   archive : lưu trữ thẻ         - như update
- *   addLabel    : gán nhãn $label cho thẻ (gọi can('addLabel', [$task, $label])) - sửa được thẻ VÀ nhãn thuộc
- *                 CÙNG BẢNG với thẻ (chặn gán nhãn của bảng khác).
- *   addAssignee : giao thẻ cho $assignee (can('addAssignee', [$task, $assignee])) - sửa được thẻ VÀ $assignee là
- *                 thành viên workspace xem được bảng (BoardPolicy::assignableAs).
- *                 Gỡ nhãn/gỡ người chỉ cần quyền update (để gỡ được cả dữ liệu cũ không còn hợp lệ).
- *   move    : kéo thẻ sang cột $target (gọi can('move', [$task, $target])) - phải sửa được thẻ VÀ sửa được bảng
- *             của cột đích (TaskPolicy@update chỉ kiểm tra cột hiện tại của thẻ), cột đích chưa lưu trữ.
- *             Việc cột đích cùng bảng với thẻ do ReorderService kiểm tra (422).
- *   delete  : xóa thẻ             - cả thẻ đang hoạt động lẫn đã lưu trữ (xóa từ trang lưu trữ, bước 13.3)
- *
- * Thẻ/cột/bảng đã xóa mềm không còn tồn tại với route binding (404); nếu cột hoặc bảng bị xóa sau khi
- * nạp thì quan hệ trả null => từ chối.
+ * Phân quyền Thẻ công việc (Task):
+ *   - Xem thẻ: ai xem được bảng thì xem được thẻ (kể cả viewer).
+ *   - Thêm/sửa/kéo thả/lưu trữ/xóa thẻ: phải có quyền editCards trên bảng (member trở lên).
  */
 class TaskPolicy
 {
-    public function __construct(private readonly BoardPolicy $boardPolicy)
-    {
-    }
-
     public function view(User $user, Task $task): bool
     {
-        $board = $this->board($task->taskList);
+        $board = $this->getBoard($task->taskList);
 
-        return $board !== null && $user->can('view', $board);
+        if ($board === null) {
+            return false;
+        }
+
+        return $user->can('view', $board);
     }
 
     public function create(User $user, TaskList $list): bool
     {
-        return ! $list->isArchived() && $this->editCards($user, $this->board($list));
+        if ($list->isArchived()) {
+            return false;
+        }
+
+        return $this->canEditBoard($user, $this->getBoard($list));
     }
 
     public function update(User $user, Task $task): bool
     {
-        return ! $task->isArchived() && $this->editable($user, $task);
+        if ($task->isArchived()) {
+            return false;
+        }
+
+        $list = $task->taskList;
+        if ($list === null || $list->isArchived()) {
+            return false;
+        }
+
+        return $this->canEditBoard($user, $this->getBoard($list));
     }
 
     public function archive(User $user, Task $task): bool
@@ -57,59 +54,90 @@ class TaskPolicy
         return $this->update($user, $task);
     }
 
+    public function restore(User $user, Task $task): bool
+    {
+        if (! $task->isArchived()) {
+            return false;
+        }
+
+        $list = $task->taskList;
+        if ($list === null || $list->isArchived()) {
+            return false;
+        }
+
+        $board = $this->getBoard($list);
+        if ($board === null || $board->isArchived()) {
+            return false;
+        }
+
+        return $user->can('editCards', $board);
+    }
+
     public function addLabel(User $user, Task $task, Label $label): bool
     {
-        $board = $this->board($task->taskList);
+        if (! $this->update($user, $task)) {
+            return false;
+        }
 
-        return $this->update($user, $task)
-            && $board !== null
-            && (int) $label->board_id === (int) $board->getKey();
+        $board = $this->getBoard($task->taskList);
+        if ($board === null) {
+            return false;
+        }
+
+        // Nhãn phải thuộc cùng bảng với thẻ
+        return (int) $label->board_id === (int) $board->getKey();
     }
 
     public function addAssignee(User $user, Task $task, User $assignee): bool
     {
-        $board = $this->board($task->taskList);
-
-        if (! $this->update($user, $task) || $board === null) {
+        if (! $this->update($user, $task)) {
             return false;
         }
 
-        return $this->boardPolicy->assignableAs(
-            $board,
-            $board->workspace?->roleOf($assignee),
-            (int) $assignee->getKey(),
-        );
+        $board = $this->getBoard($task->taskList);
+        if ($board === null || $board->workspace === null) {
+            return false;
+        }
+
+        $assigneeRole = $board->workspace->roleOf($assignee);
+        $boardPolicy = new BoardPolicy();
+
+        return $boardPolicy->assignableAs($board, $assigneeRole, (int) $assignee->getKey());
     }
 
     public function move(User $user, Task $task, TaskList $target): bool
     {
-        return $this->update($user, $task)
-            && ! $target->isArchived()
-            && $this->editCards($user, $this->board($target));
+        if (! $this->update($user, $task)) {
+            return false;
+        }
+
+        if ($target->isArchived()) {
+            return false;
+        }
+
+        return $this->canEditBoard($user, $this->getBoard($target));
     }
 
     public function delete(User $user, Task $task): bool
     {
-        return $this->editCards($user, $this->board($task->taskList));
+        return $this->canEditBoard($user, $this->getBoard($task->taskList));
     }
 
-    /** Thẻ nằm trong cột còn hoạt động và người dùng sửa được bảng. */
-    private function editable(User $user, Task $task): bool
+    private function canEditBoard(User $user, ?Board $board): bool
     {
-        $list = $task->taskList;
+        if ($board === null) {
+            return false;
+        }
 
-        return $list !== null
-            && ! $list->isArchived()
-            && $this->editCards($user, $this->board($list));
+        return $user->can('editCards', $board);
     }
 
-    private function editCards(User $user, ?Board $board): bool
+    private function getBoard(?TaskList $list): ?Board
     {
-        return $board !== null && $user->can('editCards', $board);
-    }
+        if ($list === null) {
+            return null;
+        }
 
-    private function board(?TaskList $list): ?Board
-    {
-        return $list?->board;
+        return $list->board;
     }
 }

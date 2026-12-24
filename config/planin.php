@@ -61,41 +61,45 @@ return [
         'completed' => 'Đã hoàn thành',
         'commented' => 'Đã bình luận',
         'member_added' => 'Đã thêm thành viên',
+        'member_removed' => 'Đã xóa thành viên',
+        'member_left' => 'Đã rời không gian làm việc',
+        'role_changed' => 'Đã đổi vai trò',
         'archived' => 'Đã lưu trữ',
+        'restored' => 'Đã khôi phục',
+        'deleted' => 'Đã xóa',
     ],
 
     // Phông nền bảng (boards.background): giá trị CSS => tên hiển thị.
-    // Khớp với danh sách đang dùng ở modal tạo bảng.
     'board_backgrounds' => [
+        'linear-gradient(135deg, #404EED, #5865F2)' => 'Discord Blurple',
+        'linear-gradient(135deg, #1E1F22, #2B2D31, #5865F2)' => 'Đêm Discord',
         'linear-gradient(135deg, #0079BF, #5067C5)' => 'Xanh dương',
-        'linear-gradient(135deg, #1d1135, #4b1d7d, #aa6ada)' => 'Tím đêm',
-        'linear-gradient(135deg, #d68541, #7a349c)' => 'Hoàng hôn',
         'linear-gradient(135deg, #0f2027, #203a43, #2c5364)' => 'Xanh đại dương',
-        '#F0E5FC' => 'Tím nhạt',
-        '#AA6ADA' => 'Tím Planin',
-        '#7F42BC' => 'Tím đậm',
-        '#0079BF' => 'Xanh Planin',
+        '#5865F2' => 'Blurple',
+        '#4752C4' => 'Indigo đậm',
+        '#2B2D31' => 'Than tối',
+        '#0079BF' => 'Xanh biển',
     ],
 
     // Màu nhãn (labels.color) và màu workspace (workspaces.color)
     'label_colors' => [
-        '#AA6ADA' => 'Tím',
-        '#61BD4F' => 'Xanh lá',
-        '#F2D600' => 'Vàng',
+        '#5865F2' => 'Blurple',
+        '#57F287' => 'Xanh lá',
+        '#FEE75C' => 'Vàng',
         '#FF9F1A' => 'Cam',
-        '#EB5A46' => 'Đỏ',
+        '#ED4245' => 'Đỏ',
         '#00C2E0' => 'Xanh ngọc',
         '#0079BF' => 'Xanh dương',
-        '#FF78CB' => 'Hồng',
+        '#EB459E' => 'Hồng',
     ],
 
     'workspace_colors' => [
-        '#AA6ADA',
-        '#7F42BC',
+        '#5865F2',
+        '#4752C4',
         '#0079BF',
-        '#61BD4F',
+        '#57F287',
         '#FF9F1A',
-        '#EB5A46',
+        '#ED4245',
     ],
 
     // Mật khẩu của các tài khoản mẫu do seeder tạo

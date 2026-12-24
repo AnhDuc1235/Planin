@@ -10,7 +10,7 @@
   <div class="bg-white rounded-xl border border-gray-200 w-full max-w-[330px] p-4 shadow-2xl relative my-auto text-[#091E42]">
 
     <div class="flex items-center justify-between pb-3 mb-3 border-b border-gray-100">
-      <h3 class="text-sm font-bold">Sửa bảng</h3>
+      <h3 class="text-sm font-bold text-[#091E42]">Sửa bảng</h3>
       <button
         type="button"
         onclick="closeModal('editBoardModal')"
@@ -35,30 +35,48 @@
       @include('board.partials.board-form-fields', [
         'prefix' => 'editBoard',
         'name' => old('name', $board->name),
-        'background' => \App\Support\BoardBackground::css(old('background', $board->background)),
-        'visibility' => \App\Enums\BoardVisibility::tryFrom((string) old('visibility', $board->visibility))?->value
-            ?? \App\Enums\BoardVisibility::default()->value,
+        'background' => \App\Models\Board::safeBackground(old('background', $board->background)),
+        'visibility' => in_array(old('visibility', $board->visibility), \App\Models\Board::VISIBILITIES, true) ? old('visibility', $board->visibility) : 'workspace',
         'submitLabel' => 'Lưu thay đổi',
       ])
     </form>
 
-    {{-- Lưu trữ: form riêng (không lồng trong form sửa). Khôi phục/xóa ở trang "Bảng đã lưu trữ". --}}
-    @can('archive', $board)
-      <form
-        method="POST"
-        action="{{ route('boards.archive', $board) }}"
-        onsubmit="return confirm('Lưu trữ bảng này? Bảng sẽ ẩn khỏi danh sách; bạn có thể khôi phục trong mục Bảng đã lưu trữ.');"
-        class="mt-4 pt-4 border-t border-gray-100"
-      >
-        @csrf
-        <button
-          type="submit"
-          class="w-full py-2 rounded text-xs font-semibold transition cursor-pointer bg-gray-100 hover:bg-gray-200 text-gray-800"
-        >
-          Lưu trữ bảng
-        </button>
-      </form>
-    @endcan
+    @canany(['archive', 'delete'], $board)
+      <div class="mt-4 pt-4 border-t border-gray-100 space-y-2">
+        @can('archive', $board)
+          <form
+            method="POST"
+            action="{{ route('boards.archive', $board) }}"
+            onsubmit="return confirm('Lưu trữ bảng này? Bảng sẽ ẩn khỏi danh sách; bạn có thể khôi phục trong mục Bảng đã lưu trữ.');"
+          >
+            @csrf
+            <button
+              type="submit"
+              class="w-full py-2 rounded text-xs font-semibold transition cursor-pointer bg-gray-100 hover:bg-gray-200 text-gray-800"
+            >
+              Lưu trữ bảng
+            </button>
+          </form>
+        @endcan
+
+        @can('delete', $board)
+          <form
+            method="POST"
+            action="{{ route('boards.destroy', $board) }}"
+            onsubmit="return confirm('Xóa vĩnh viễn bảng này? Hành động này không thể hoàn tác.');"
+          >
+            @csrf
+            @method('DELETE')
+            <button
+              type="submit"
+              class="w-full py-2 rounded text-xs font-semibold transition cursor-pointer bg-red-50 hover:bg-red-100 text-red-600"
+            >
+              Xóa bảng
+            </button>
+          </form>
+        @endcan
+      </div>
+    @endcanany
 
   </div>
 </div>

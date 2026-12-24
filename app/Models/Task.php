@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Support\PlaninEnum;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -11,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 class Task extends Model
 {
@@ -78,7 +78,7 @@ class Task extends Model
 
     protected function priorityLabel(): Attribute
     {
-        return Attribute::get(fn () => PlaninEnum::label('task_priority', $this->priority));
+        return Attribute::get(fn () => config('planin.enums.task_priority.' . $this->priority));
     }
 
     public function taskList(): BelongsTo
@@ -115,6 +115,11 @@ class Task extends Model
     public function checklists(): HasMany
     {
         return $this->hasMany(Checklist::class)->orderBy('position');
+    }
+
+    public function checklistItems(): HasManyThrough
+    {
+        return $this->hasManyThrough(ChecklistItem::class, Checklist::class);
     }
 
     public function activityLogs(): HasMany

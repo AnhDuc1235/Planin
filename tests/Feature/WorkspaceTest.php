@@ -93,10 +93,10 @@ class WorkspaceTest extends TestCase
     public function test_only_workspace_admin_can_create_board(): void
     {
         [$owner, $member, $workspace] = $this->workspaceWithMember('member');
-        $payload = ['workspace_id' => $workspace->id, 'name' => 'Bảng 1'];
+        $payload = ['name' => 'Bảng 1'];
 
-        $this->actingAs($member)->post(route('boards.store'), $payload)->assertForbidden();
-        $this->actingAs($owner)->post(route('boards.store'), $payload)->assertRedirect();
+        $this->actingAs($member)->post(route('boards.store', ['workspace' => $workspace->id]), $payload)->assertForbidden();
+        $this->actingAs($owner)->post(route('boards.store', ['workspace' => $workspace->id]), $payload)->assertRedirect();
         $this->assertDatabaseHas('boards', ['workspace_id' => $workspace->id, 'name' => 'Bảng 1']);
     }
 
@@ -122,11 +122,10 @@ class WorkspaceTest extends TestCase
     {
         [$owner, , $workspace] = $this->workspaceWithMember('member');
 
-        $this->actingAs($owner)->post(route('boards.store'), [
-            'workspace_id' => $workspace->id,
+        $this->actingAs($owner)->post(route('boards.store', ['workspace' => $workspace->id]), [
             'name' => 'Bảng X',
-            'background' => 'red; position:fixed; inset:0',
-        ])->assertSessionHasErrors('background');
+            'background' => '#F0E5FC; position:fixed; inset:0',
+        ])->assertSessionHasErrors('background', errorBag: 'createBoard');
 
         $this->assertDatabaseMissing('boards', ['name' => 'Bảng X']);
     }

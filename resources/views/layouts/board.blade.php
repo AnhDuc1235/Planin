@@ -1,11 +1,6 @@
 {{--
     LAYOUT BẢNG KANBAN: toàn màn hình, nền theo phông của bảng, cột cuộn ngang.
-    Nạp resources/js/app.js (Vue) + meta csrf-token (từ layouts.base).
-
-    Trang con (vd: boards.show):
-      - truyền biến $board để lấy phông nền (không bắt buộc)
-      - @section('title'), @section('content')
-      - phần tử mount Vue: <x-vue-mount id="board-app" :payload="[...]" />
+    Nạp resources/js/kanban.js (kéo thả bằng SortableJS) và board.scripts (mở/đóng modal).
 --}}
 @extends('layouts.base')
 
@@ -13,14 +8,14 @@
 
 @section('body')
     @push('head')
-        @vite(['resources/js/app.js'])
+        @vite(['resources/js/kanban.js'])
     @endpush
 
     @include('board.header')
 
     <main
         class="flex-1 min-h-0 overflow-hidden"
-        style="background: {{ \App\Support\BoardBackground::css($board->background ?? null) }};"
+        style="background: {{ \App\Models\Board::safeBackground($board->background ?? null) }};"
     >
         @yield('content')
     </main>

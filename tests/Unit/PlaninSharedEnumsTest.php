@@ -2,66 +2,62 @@
 
 namespace Tests\Unit;
 
-use App\Enums\BoardVisibility;
-use App\Enums\WorkspaceRole;
-use App\Enums\WorkspaceVisibility;
-use App\Support\BoardBackground;
+use App\Models\Board;
+use App\Models\Workspace;
 use Tests\TestCase;
 
 class PlaninSharedEnumsTest extends TestCase
 {
     public function test_workspace_role_khop_voi_migration_va_co_nhan_tieng_viet(): void
     {
-        $this->assertSame(['admin', 'member', 'viewer'], WorkspaceRole::values());
-        $this->assertSame('Người xem', WorkspaceRole::Viewer->label());
-        $this->assertSame(WorkspaceRole::values(), array_keys(WorkspaceRole::options()));
+        $this->assertSame(['admin', 'member', 'viewer'], Workspace::ROLES);
+        $this->assertSame('Người xem', Workspace::roleLabel('viewer'));
+        $this->assertSame(Workspace::ROLES, array_keys(Workspace::roleOptions()));
     }
 
     public function test_workspace_role_ma_tran_quyen(): void
     {
-        $this->assertTrue(WorkspaceRole::Viewer->canView());
-        $this->assertFalse(WorkspaceRole::Viewer->canEditCards());
-        $this->assertFalse(WorkspaceRole::Viewer->canManage());
+        $this->assertFalse(Workspace::canEditRole('viewer'));
+        $this->assertFalse(Workspace::canManageRole('viewer'));
 
-        $this->assertTrue(WorkspaceRole::Member->canEditCards());
-        $this->assertFalse(WorkspaceRole::Member->canManage());
+        $this->assertTrue(Workspace::canEditRole('member'));
+        $this->assertFalse(Workspace::canManageRole('member'));
 
-        $this->assertTrue(WorkspaceRole::Admin->canManage());
-        $this->assertTrue(WorkspaceRole::Admin->atLeast(WorkspaceRole::Member));
+        $this->assertTrue(Workspace::canEditRole('admin'));
+        $this->assertTrue(Workspace::canManageRole('admin'));
     }
 
-    public function test_visibility_enum_khop_voi_migration(): void
+    public function test_visibility_khop_voi_migration(): void
     {
-        $this->assertSame(['private', 'public'], WorkspaceVisibility::values());
-        $this->assertSame(['private', 'workspace', 'public'], BoardVisibility::values());
-        $this->assertSame(WorkspaceVisibility::Private, WorkspaceVisibility::default());
-        $this->assertSame('Công khai', BoardVisibility::Public->label());
+        $this->assertSame(['private', 'public'], Workspace::VISIBILITIES);
+        $this->assertSame(['private', 'workspace', 'public'], Board::VISIBILITIES);
+        $this->assertSame('Công khai', Board::visibilityOptions()['public']);
     }
 
     public function test_board_background_chi_nhan_preset_hoac_ma_mau_hex(): void
     {
-        $this->assertTrue(BoardBackground::isValid(BoardBackground::default()));
-        $this->assertTrue(BoardBackground::isValid('#0079BF'));
-        $this->assertTrue(BoardBackground::isValid('#abc'));
+        $this->assertTrue(Board::isValidBackground(Board::defaultBackground()));
+        $this->assertTrue(Board::isValidBackground('#0079BF'));
+        $this->assertTrue(Board::isValidBackground('#abc'));
 
-        $this->assertFalse(BoardBackground::isValid(null));
-        $this->assertFalse(BoardBackground::isValid('red'));
-        $this->assertFalse(BoardBackground::isValid('#12345'));
-        $this->assertFalse(BoardBackground::isValid('red; background-image: url(//evil.test/x.png)'));
+        $this->assertFalse(Board::isValidBackground(null));
+        $this->assertFalse(Board::isValidBackground('red'));
+        $this->assertFalse(Board::isValidBackground('#12345'));
+        $this->assertFalse(Board::isValidBackground('red; background-image: url(//evil.test/x.png)'));
     }
 
     public function test_board_background_css_thay_gia_tri_la_bang_mac_dinh(): void
     {
-        $this->assertSame('#AA6ADA', BoardBackground::css('#AA6ADA'));
-        $this->assertSame(BoardBackground::default(), BoardBackground::css('url(evil)'));
-        $this->assertSame(BoardBackground::default(), BoardBackground::css(null));
+        $this->assertSame('#AA6ADA', Board::safeBackground('#AA6ADA'));
+        $this->assertSame(Board::defaultBackground(), Board::safeBackground('url(evil)'));
+        $this->assertSame(Board::defaultBackground(), Board::safeBackground(null));
     }
 
     public function test_board_background_rule_bao_loi_khi_khong_hop_le(): void
     {
         $validator = validator(
             ['background' => 'url(evil)'],
-            ['background' => [BoardBackground::rule()]]
+            ['background' => [Board::backgroundRule()]]
         );
 
         $this->assertTrue($validator->fails());

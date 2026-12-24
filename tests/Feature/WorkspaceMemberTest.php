@@ -50,6 +50,16 @@ class WorkspaceMemberTest extends TestCase
             ->post(route('workspaces.members.store', $this->workspace), ['email' => '  MOI@example.com '])
             ->assertRedirect(route('workspaces.show', $this->workspace));
 
+        // Chưa chấp nhận thì chưa vào workspace
+        $this->assertNull($this->role($invitee));
+        $invite = $invitee->unreadNotifications()->firstOrFail();
+        $this->assertSame('workspace_invite', $invite->data['type']);
+
+        // Sau khi chấp nhận lời mời thì chính thức vào workspace với vai trò member
+        $this->actingAs($invitee)
+            ->post(route('notifications.accept', $invite->id))
+            ->assertRedirect(route('workspaces.show', $this->workspace));
+
         $this->assertSame('member', $this->role($invitee));
     }
 
@@ -152,6 +162,9 @@ class WorkspaceMemberTest extends TestCase
             ->post(route('workspaces.members.store', $this->workspace), ['email' => $member->email, 'role' => 'viewer'])
             ->assertRedirect();
 
+        $invite = $member->unreadNotifications()->latest()->firstOrFail();
+        $this->actingAs($member)->post(route('notifications.accept', $invite->id))->assertRedirect();
+
         $this->assertSame('viewer', $this->role($member));
     }
 
@@ -163,5 +176,45 @@ class WorkspaceMemberTest extends TestCase
             ->assertOk()
             ->assertSee($this->owner->email)
             ->assertDontSee(route('workspaces.members.store', $this->workspace));
+    }
+
+    public function test_admin_can_invite_by_name_and_handles_missing_or_duplicate_name(): void
+    {
+        $invitee = User::factory()->create(['name' => 'Nguyen Van A', 'email' => 'vana@example.com']);
+
+        // Mời thành công theo tên (không phân biệt hoa/thường) -> người được mời bấm Chấp nhận
+        $this->actingAs($this->owner)
+            ->post(route('workspaces.members.store', $this->workspace), ['email' => '  nguyen van a '])
+            ->assertRedirect(route('workspaces.show', $this->workspace))
+            ->assertSessionHas('success');
+        $this->assertNull($this->role($invitee));
+
+        $invite = $invitee->unreadNotifications()->firstOrFail();
+        $this->actingAs($invitee)->post(route('notifications.accept', $invite->id))->assertRedirect();
+        $this->assertSame('member', $this->role($invitee));
+
+        // Người được mời từ chối lời mời thì KHÔNG vào workspace
+        $decliner = User::factory()->create(['name' => 'Nguoi Tu Choi', 'email' => 'tuchoi@example.com']);
+        $this->actingAs($this->owner)
+            ->post(route('workspaces.members.store', $this->workspace), ['email' => 'Nguoi Tu Choi'])
+            ->assertRedirect();
+        $declineInvite = $decliner->unreadNotifications()->firstOrFail();
+        $this->actingAs($decliner)->post(route('notifications.decline', $declineInvite->id))->assertRedirect();
+        $this->assertNull($this->role($decliner));
+
+        // Không tìm thấy tên/email
+        $this->actingAs($this->owner)
+            ->post(route('workspaces.members.store', $this->workspace), ['email' => 'Nguoi Khong Ton Tai'])
+            ->assertSessionHasErrors('email', null, 'inviteMember')
+            ->assertSessionHas('error');
+
+        // Nhiều người trùng tên -> yêu cầu nhập email
+        User::factory()->create(['name' => 'Trung Ten', 'email' => 'trung1@example.com']);
+        User::factory()->create(['name' => 'Trung Ten', 'email' => 'trung2@example.com']);
+
+        $this->actingAs($this->owner)
+            ->post(route('workspaces.members.store', $this->workspace), ['email' => 'Trung Ten'])
+            ->assertSessionHasErrors('email', null, 'inviteMember')
+            ->assertSessionHas('error');
     }
 }

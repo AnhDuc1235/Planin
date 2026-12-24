@@ -12,11 +12,11 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&display=swap" rel="stylesheet">
 
-    @vite(['resources/css/app.css'])
+    @vite(['resources/css/app.css', 'resources/js/toastr.js'])
     {{-- Layout con đẩy thêm tài nguyên (vd: resources/js/app.js) vào đây --}}
     @stack('head')
 </head>
-<body class="@yield('body_class', 'bg-white text-[#091E42] antialiased selection:bg-[#AA6ADA]/20 selection:text-[#AA6ADA] font-sans')">
+<body class="@yield('body_class', 'bg-white text-[#091E42] antialiased selection:bg-[#5865F2]/20 selection:text-[#091E42] font-sans')">
     @yield('body')
 
     @stack('scripts')

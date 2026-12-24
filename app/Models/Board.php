@@ -2,21 +2,27 @@
 
 namespace App\Models;
 
-use App\Enums\BoardVisibility;
-use App\Enums\WorkspaceRole;
-use App\Support\PlaninEnum;
+use App\Policies\BoardPolicy;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection as BaseCollection;
+use Illuminate\Support\Facades\DB;
 
 class Board extends Model
 {
     use HasFactory, SoftDeletes;
+
+    public const VISIBILITIES = ['private', 'workspace', 'public'];
+    private const RECENT_SESSION_KEY = 'planin.recent_boards';
+    private const RECENT_LIMIT = 5;
 
     protected $table = 'boards';
     protected $fillable = [
@@ -35,6 +41,59 @@ class Board extends Model
         ];
     }
 
+    // ------------------------------------------------------------------
+    // Quyền xem & Phông nền (dùng chung cho Controller, View, Validation)
+    // ------------------------------------------------------------------
+
+    public static function visibilityOptions(): array
+    {
+        return config('planin.enums.board_visibility', []);
+    }
+
+    public static function backgroundPresets(): array
+    {
+        return config('planin.board_backgrounds', []);
+    }
+
+    public static function defaultBackground(): string
+    {
+        $first = array_key_first(self::backgroundPresets());
+
+        return is_string($first) ? $first : '#0079BF';
+    }
+
+    /** Chỉ chấp nhận phông nền trong danh sách preset hoặc mã màu hex (#RGB / #RRGGBB). */
+    public static function isValidBackground(mixed $value): bool
+    {
+        if (! is_string($value) || $value === '') {
+            return false;
+        }
+
+        if (array_key_exists($value, self::backgroundPresets())) {
+            return true;
+        }
+
+        return (bool) preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $value);
+    }
+
+    public static function safeBackground(?string $value): string
+    {
+        return self::isValidBackground($value) ? $value : self::defaultBackground();
+    }
+
+    public static function backgroundRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if (! self::isValidBackground($value)) {
+                $fail('Phông nền của bảng không hợp lệ.');
+            }
+        };
+    }
+
+    // ------------------------------------------------------------------
+    // Query Scopes & Quan hệ
+    // ------------------------------------------------------------------
+
     public function scopeNotArchived(Builder $query): Builder
     {
         return $query->whereNull('archived_at');
@@ -45,41 +104,25 @@ class Board extends Model
         return $query->whereNotNull('archived_at');
     }
 
-    /**
-     * Lọc các bảng mà $user được XEM trong MỘT workspace, dựa vào vai trò của họ ở workspace đó
-     * ($role = Workspace::roleOf($user), null nếu không phải thành viên). Chỉ một truy vấn,
-     * không gọi Policy từng bảng. Phải khớp với BoardPolicy::view() (có test đối chiếu):
-     *
-     *   admin           : mọi bảng
-     *   member / viewer : bảng 'workspace', bảng 'public', và bảng 'private' do chính mình tạo
-     *   không phải TV   : chỉ bảng 'public'
-     *
-     * Scope KHÔNG lọc archived_at (Workspace::boards() đã lọc; trang lưu trữ chỉ dành cho admin).
-     */
-    public function scopeVisibleTo(Builder $query, User $user, ?WorkspaceRole $role): Builder
+    public function scopeVisibleTo(Builder $query, User $user, ?string $role): Builder
     {
-        if ($role?->canManage()) {
+        if (Workspace::canManageRole($role)) {
             return $query;
         }
 
         if ($role === null) {
-            return $query->where('boards.visibility', BoardVisibility::Public->value);
+            return $query->where('boards.visibility', 'public');
         }
 
         return $query->where(function (Builder $q) use ($user) {
-            $q->whereIn('boards.visibility', [BoardVisibility::Workspace->value, BoardVisibility::Public->value])
+            $q->whereIn('boards.visibility', ['workspace', 'public'])
                 ->orWhere(function (Builder $own) use ($user) {
-                    $own->where('boards.visibility', BoardVisibility::Private->value)
+                    $own->where('boards.visibility', 'private')
                         ->where('boards.user_id', $user->getKey());
                 });
         });
     }
 
-    /**
-     * Lọc các bảng đang hoạt động mà $user xem được Ở BẤT KỲ workspace nào (dùng cho mục
-     * "Đã gắn sao" / "Gần đây" ở sidebar). Cùng quy tắc với scopeVisibleTo nhưng tự tra
-     * vai trò trong workspace_members bằng subquery, và loại bảng của workspace đã xóa mềm.
-     */
     public function scopeAccessibleBy(Builder $query, User $user): Builder
     {
         $userId = $user->getKey();
@@ -88,17 +131,17 @@ class Board extends Model
             ->whereNull('boards.archived_at')
             ->whereHas('workspace')
             ->where(function (Builder $q) use ($userId) {
-                $q->where('boards.visibility', BoardVisibility::Public->value)
+                $q->where('boards.visibility', 'public')
                     ->orWhereExists(function ($sub) use ($userId) {
                         $sub->selectRaw('1')
                             ->from('workspace_members as wm')
                             ->whereColumn('wm.workspace_id', 'boards.workspace_id')
                             ->where('wm.user_id', $userId)
                             ->where(function ($m) use ($userId) {
-                                $m->where('wm.role', WorkspaceRole::Admin->value)
-                                    ->orWhere('boards.visibility', BoardVisibility::Workspace->value)
+                                $m->where('wm.role', 'admin')
+                                    ->orWhere('boards.visibility', 'workspace')
                                     ->orWhere(function ($p) use ($userId) {
-                                        $p->where('boards.visibility', BoardVisibility::Private->value)
+                                        $p->where('boards.visibility', 'private')
                                             ->where('boards.user_id', $userId);
                                     });
                             });
@@ -113,7 +156,7 @@ class Board extends Model
 
     protected function visibilityLabel(): Attribute
     {
-        return Attribute::get(fn () => PlaninEnum::label('board_visibility', $this->visibility));
+        return Attribute::get(fn () => config('planin.enums.board_visibility.' . $this->visibility));
     }
 
     public function workspace(): BelongsTo
@@ -121,28 +164,21 @@ class Board extends Model
         return $this->belongsTo(Workspace::class);
     }
 
-    /**
-     * Người tạo bảng. boards.user_id có thể NULL (user bị xóa cứng) nên khi hiển thị
-     * luôn dùng $board->user?->name.
-     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
-    /** TẤT CẢ cột (kể cả đã lưu trữ), theo thứ tự. Khi hiển thị bảng dùng activeTaskLists(). */
     public function taskLists(): HasMany
     {
         return $this->hasMany(TaskList::class)->orderBy('position');
     }
 
-    /** Các cột đang hoạt động (chưa lưu trữ), theo thứ tự: dùng cho trang kanban (bước 7). */
     public function activeTaskLists(): HasMany
     {
         return $this->hasMany(TaskList::class)->whereNull('archived_at')->orderBy('position');
     }
 
-    /** Các cột đã lưu trữ (cho trang lưu trữ, bước 13). */
     public function archivedTaskLists(): HasMany
     {
         return $this->hasMany(TaskList::class)->whereNotNull('archived_at')->orderBy('position');
@@ -158,9 +194,112 @@ class Board extends Model
         return $this->hasMany(ActivityLog::class);
     }
 
-    /** Những người đã gắn sao bảng này. */
     public function stars(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'board_stars')->withTimestamps();
+    }
+
+    // ------------------------------------------------------------------
+    // Tiện ích trang Kanban, Gắn sao & Gần đây
+    // ------------------------------------------------------------------
+
+    public function loadKanban(): self
+    {
+        $this->load([
+            'activeTaskLists.activeTasks' => fn ($tasks) => $tasks
+                ->with(['labels', 'assignees'])
+                ->withCount([
+                    'comments',
+                    'attachments',
+                    'checklists',
+                    'checklistItems',
+                    'checklistItems as completed_checklist_items_count' => fn ($items) => $items
+                        ->where('checklist_items.is_completed', true),
+                ]),
+        ]);
+
+        return $this->loadMissing(['labels' => fn ($labels) => $labels->orderBy('id')]);
+    }
+
+    public function assignableMembers(): BaseCollection
+    {
+        $this->loadMissing('workspace.members');
+        $workspace = $this->workspace;
+        if (! $workspace) {
+            return collect();
+        }
+
+        $policy = new BoardPolicy();
+
+        return $workspace->members
+            ->filter(fn (User $member) => $policy->assignableAs($this, $member->pivot->role, (int) $member->getKey()))
+            ->sortBy(fn (User $member) => mb_strtolower((string) $member->name))
+            ->values();
+    }
+
+    public function pruneIneligibleAssignees(): int
+    {
+        $eligible = $this->assignableMembers()->pluck('id')->all();
+
+        $taskIds = Task::withTrashed()
+            ->select('tasks.id')
+            ->whereIn('task_list_id', TaskList::withTrashed()->select('id')->where('board_id', $this->getKey()));
+
+        return DB::table('task_assignees')
+            ->whereIn('task_id', $taskIds)
+            ->whereNotIn('user_id', $eligible)
+            ->delete();
+    }
+
+    public function recordRecent(): void
+    {
+        $ids = collect(session(self::RECENT_SESSION_KEY, []))
+            ->map(fn ($id) => (int) $id)
+            ->reject(fn (int $id) => $id === (int) $this->getKey())
+            ->prepend((int) $this->getKey())
+            ->take(self::RECENT_LIMIT)
+            ->values()
+            ->all();
+
+        session([self::RECENT_SESSION_KEY => $ids]);
+    }
+
+    public static function recentFor(User $user): Collection
+    {
+        $ids = array_map('intval', (array) session(self::RECENT_SESSION_KEY, []));
+        if ($ids === []) {
+            return new Collection();
+        }
+
+        return self::query()
+            ->accessibleBy($user)
+            ->whereIn('boards.id', $ids)
+            ->get()
+            ->sortBy(fn (self $board) => array_search((int) $board->getKey(), $ids, true))
+            ->values();
+    }
+
+    public static function starredFor(User $user, int $limit = 8): Collection
+    {
+        return $user->starredBoards()
+            ->accessibleBy($user)
+            ->orderByDesc('board_stars.created_at')
+            ->limit($limit)
+            ->get();
+    }
+
+    public static function starredIdsAmong(User $user, iterable $boards): array
+    {
+        $ids = collect($boards)->pluck('id')->all();
+        if ($ids === []) {
+            return [];
+        }
+
+        return DB::table('board_stars')
+            ->where('user_id', $user->getKey())
+            ->whereIn('board_id', $ids)
+            ->pluck('board_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
     }
 }

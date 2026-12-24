@@ -1,13 +1,13 @@
 <!-- ========================================== -->
-<!-- SIDEBAR TRÁI (KHÔNG CÓ VIỀN KẺ border-r)   -->
+<!-- SIDEBAR TRÁI (Nền trắng - Xanh Discord)    -->
 <!-- ========================================== -->
-<aside class="w-68 shrink-0 bg-white p-5 select-none">
+<aside class="w-68 shrink-0 bg-white border-r border-gray-200 p-5 select-none text-[#091E42]">
 
   <!-- Menu trên: Bảng, Mẫu, Trang chủ -->
   <nav class="space-y-1.5 mb-6 text-sm">
     <a
       href="{{ route('workspaces.index') }}"
-      class="flex items-center space-x-3 px-3.5 py-2.5 rounded-lg hover:bg-gray-100 transition cursor-pointer font-semibold text-gray-800"
+      class="flex items-center space-x-3 px-3.5 py-2.5 rounded-lg hover:bg-gray-100 transition cursor-pointer font-semibold text-[#091E42]"
     >
       <svg class="w-5 h-5 text-gray-600 shrink-0" fill="currentColor" viewBox="0 0 20 20">
         <path d="M2 4a1 1 0 011-1h14a1 1 0 011 1v12a1 1 0 01-1 1H3a1 1 0 01-1-1V4zm2 2v8h4V6H4zm6 0v8h6V6h-6z" />
@@ -15,30 +15,18 @@
       <span class="text-sm font-semibold">Bảng</span>
     </a>
 
-    <div
-      class="flex items-center space-x-3 px-3.5 py-2.5 rounded-lg text-gray-400 cursor-not-allowed font-semibold"
-      title="Tính năng sẽ có trong thời gian tới"
-      aria-disabled="true"
-    >
-      <svg class="w-5 h-5 text-gray-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" />
-      </svg>
-      <span class="text-sm font-semibold">Mẫu</span>
-      <span class="ml-auto text-[10px] font-bold uppercase tracking-wide bg-gray-100 text-gray-400 rounded px-1.5 py-0.5">Sắp có</span>
-    </div>
-
     <a
       href="/"
       class="flex items-center space-x-3 px-3.5 py-2.5 rounded-lg text-gray-700 hover:bg-gray-100 transition cursor-pointer font-semibold"
     >
-      <svg class="w-5 h-5 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <svg class="w-5 h-5 text-gray-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
       </svg>
       <span class="text-sm font-semibold">Trang chủ</span>
     </a>
   </nav>
 
-  <!-- ĐÃ GẮN SAO / GẦN ĐÂY: chỉ liệt kê bảng người dùng hiện vẫn xem được -->
+  <!-- ĐÃ GẮN SAO / GẦN ĐÂY -->
   @foreach ([
     ['title' => 'Đã gắn sao', 'boards' => $starredBoards, 'star' => true],
     ['title' => 'Gần đây', 'boards' => $recentBoards, 'star' => false],
@@ -47,7 +35,7 @@
       <div class="mb-6">
         <div class="px-1 mb-1.5 flex items-center gap-1.5 text-xs font-bold text-gray-500 uppercase tracking-wider">
           @if ($section['star'])
-            <svg class="w-3.5 h-3.5 text-yellow-400" fill="currentColor" viewBox="0 0 24 24">
+            <svg class="w-3.5 h-3.5 text-yellow-500" fill="currentColor" viewBox="0 0 24 24">
               <path d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
             </svg>
           @endif
@@ -57,10 +45,10 @@
           @foreach ($section['boards'] as $sideBoard)
             <a
               href="{{ route('boards.show', $sideBoard) }}"
-              class="flex items-center space-x-2.5 px-2 py-1.5 rounded-lg hover:bg-gray-100 transition cursor-pointer text-sm text-gray-700"
+              class="flex items-center space-x-2.5 px-2 py-1.5 rounded-lg hover:bg-gray-100 transition cursor-pointer text-sm text-[#091E42]"
               title="{{ $sideBoard->name }}"
             >
-              <span class="w-7 h-5 rounded-sm shrink-0 border border-gray-200/70" style="background: {{ \App\Support\BoardBackground::css($sideBoard->background) }};"></span>
+              <span class="w-7 h-5 rounded-sm shrink-0 border border-black/10" style="background: {{ \App\Models\Board::safeBackground($sideBoard->background) }};"></span>
               <span class="truncate font-medium">{{ $sideBoard->name }}</span>
             </a>
           @endforeach
@@ -75,9 +63,9 @@
       <button
         type="button"
         onclick="openModal('createWorkspaceModal')"
-        class="w-full flex items-center space-x-2.5 px-3.5 py-2.5 rounded-lg bg-gray-100 hover:bg-gray-200/90 text-gray-800 font-semibold text-sm transition cursor-pointer shadow-2xs"
+        class="w-full flex items-center space-x-2.5 px-3.5 py-2.5 rounded-lg bg-[#5865F2] hover:bg-[#4752C4] text-white font-semibold text-sm transition cursor-pointer shadow-2xs"
       >
-        <svg class="w-4 h-4 text-gray-700 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="w-4 h-4 text-white shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="4" width="18" height="16" rx="2" />
           <line x1="9" y1="4" x2="9" y2="20" />
           <line x1="15" y1="4" x2="15" y2="20" />
@@ -98,21 +86,16 @@
         <button
           type="button"
           onclick="toggleElement('workspaceSelectDropdown')"
-          class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg hover:bg-gray-100 cursor-pointer transition text-sm font-bold text-gray-800 border border-gray-200 shadow-2xs"
+          class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-gray-50 hover:bg-gray-100 cursor-pointer transition text-sm font-bold text-[#091E42] border border-gray-200"
           title="Bấm để đổi sang Không gian làm việc khác"
         >
           <div class="flex items-center space-x-2.5 truncate">
-            <div class="w-7 h-7 rounded-md bg-[#AA6ADA] text-white flex items-center justify-center text-xs font-bold shrink-0">
+            <div class="w-7 h-7 rounded-md bg-[#5865F2] text-white flex items-center justify-center text-xs font-bold shrink-0">
               {{ mb_strtoupper(mb_substr($currentWorkspace->name ?? 'W', 0, 1, 'UTF-8'), 'UTF-8') }}
             </div>
             <span class="truncate">{{ $currentWorkspace->name ?? 'Không gian làm việc' }}</span>
           </div>
-          <svg
-            class="w-4 h-4 text-gray-400 transition-transform shrink-0 ml-1"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
+          <svg class="w-4 h-4 text-gray-500 transition-transform shrink-0 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
           </svg>
         </button>
@@ -129,14 +112,14 @@
           @foreach ($workspaces as $ws)
             <a
               href="{{ route('workspaces.show', $ws) }}"
-              class="flex items-center space-x-2.5 px-3 py-2.5 hover:bg-purple-50 cursor-pointer transition text-sm {{ ($currentWorkspace && $currentWorkspace->id === $ws->id) ? 'bg-purple-50 text-[#AA6ADA] font-bold' : 'text-gray-700' }}"
+              class="flex items-center space-x-2.5 px-3 py-2.5 hover:bg-indigo-50 cursor-pointer transition text-sm {{ ($currentWorkspace && $currentWorkspace->id === $ws->id) ? 'bg-indigo-50 text-[#5865F2] font-bold' : 'text-[#091E42]' }}"
             >
-              <div class="w-6 h-6 rounded bg-[#AA6ADA] text-white flex items-center justify-center text-xs font-bold shrink-0">
+              <div class="w-6 h-6 rounded bg-[#5865F2] text-white flex items-center justify-center text-xs font-bold shrink-0">
                 {{ mb_strtoupper(mb_substr($ws->name ?? 'W', 0, 1, 'UTF-8'), 'UTF-8') }}
               </div>
               <span class="truncate flex-1 font-medium">{{ $ws->name }}</span>
               @if ($currentWorkspace && $currentWorkspace->id === $ws->id)
-                <span class="text-xs text-[#AA6ADA] font-bold">✓</span>
+                <span class="text-xs text-[#5865F2] font-bold">✓</span>
               @endif
             </a>
           @endforeach
@@ -145,9 +128,9 @@
             <button
               type="button"
               onclick="toggleElement('workspaceSelectDropdown'); openModal('createWorkspaceModal')"
-              class="w-full text-left px-3 py-2 text-[#AA6ADA] hover:bg-purple-50 font-semibold flex items-center space-x-2 cursor-pointer transition text-sm"
+              class="w-full text-left px-3 py-2 text-[#5865F2] hover:bg-indigo-50 font-semibold flex items-center space-x-2 cursor-pointer transition text-sm"
             >
-              <svg class="w-4 h-4 text-[#AA6ADA] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg class="w-4 h-4 text-[#5865F2] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="4" width="18" height="16" rx="2" />
                 <line x1="9" y1="4" x2="9" y2="20" />
                 <line x1="15" y1="4" x2="15" y2="20" />
@@ -162,9 +145,9 @@
       <div class="space-y-1 pl-1 pt-1">
         <a
           href="{{ route('workspaces.show', $currentWorkspace) }}"
-          class="flex items-center space-x-3 py-2.5 px-3.5 rounded-lg text-[#AA6ADA] font-semibold bg-purple-50 cursor-pointer text-sm"
+          class="flex items-center space-x-3 py-2.5 px-3.5 rounded-lg text-[#5865F2] font-semibold bg-indigo-50 cursor-pointer text-sm"
         >
-          <svg class="w-4 h-4 text-[#AA6ADA] shrink-0" fill="currentColor" viewBox="0 0 20 20">
+          <svg class="w-4 h-4 text-[#5865F2] shrink-0" fill="currentColor" viewBox="0 0 20 20">
             <path d="M2 4a1 1 0 011-1h14a1 1 0 011 1v12a1 1 0 01-1 1H3a1 1 0 01-1-1V4zm2 2v8h4V6H4zm6 0v8h6V6h-6z" />
           </svg>
           <span>Bảng</span>
@@ -195,9 +178,9 @@
             class="w-full flex items-center space-x-3 py-2.5 px-3.5 rounded-lg text-gray-700 hover:bg-gray-100 transition cursor-pointer text-sm font-semibold"
           >
             <svg class="w-4 h-4 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-          </svg>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
             <span>Cài đặt</span>
           </button>
         @endcan
@@ -227,7 +210,7 @@
         <button
           type="button"
           onclick="openModal('createWorkspaceModal')"
-          class="w-full flex items-center space-x-2.5 px-3.5 py-2.5 rounded-lg bg-gray-100 hover:bg-gray-200/90 text-gray-800 font-semibold text-sm transition cursor-pointer shadow-2xs"
+          class="w-full flex items-center space-x-2.5 px-3.5 py-2.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-[#091E42] font-semibold text-sm transition cursor-pointer"
         >
           <svg class="w-4 h-4 text-gray-700 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="4" width="18" height="16" rx="2" />
@@ -242,4 +225,3 @@
   @endif
 
 </aside>
-

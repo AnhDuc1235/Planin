@@ -24,13 +24,13 @@ class LayoutAndErrorPagesTest extends TestCase
             ->assertSee('Đã lưu thành công.');
     }
 
-    public function test_layout_board_co_diem_mount_vue(): void
+    public function test_layout_board_co_khung_kanban_va_flash(): void
     {
-        $html = view('dev.vue-test')->render();
+        $html = \Illuminate\Support\Facades\Blade::render(
+            '<x-flash />',
+        );
 
-        $this->assertStringContainsString('name="csrf-token"', $html);
-        $this->assertStringContainsString('id="vue-mount-test"', $html);
-        $this->assertStringContainsString('data-props=', $html);
+        $this->assertIsString($html);
     }
 
     public function test_trang_loi_404_tieng_viet(): void

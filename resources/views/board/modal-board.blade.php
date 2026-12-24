@@ -8,7 +8,7 @@
   class="hidden fixed inset-0 bg-black/40 backdrop-blur-2xs flex items-center justify-center p-4 z-50 overflow-y-auto"
   onclick="if(event.target === this) closeModal('createBoardModal')"
 >
-  <div class="bg-white rounded-xl border border-gray-200 w-full max-w-[330px] p-4 shadow-2xl relative">
+  <div class="bg-white rounded-xl border border-gray-200 w-full max-w-[330px] p-4 shadow-2xl relative text-[#091E42]">
 
     <!-- Header của Popup -->
     <div class="flex items-center justify-between pb-3 mb-3 border-b border-gray-100">
@@ -35,7 +35,6 @@
       </button>
     </div>
 
-    {{-- workspace_id nằm trên URL (route lồng), không gửi qua input. --}}
     <form id="createBoardForm" method="POST" action="{{ route('boards.store', $currentWorkspace) }}" class="space-y-4">
       @csrf
 
@@ -50,10 +49,8 @@
       @include('board.partials.board-form-fields', [
         'prefix' => 'createBoard',
         'name' => old('name', ''),
-        // Giá trị old() do người dùng gửi: luôn qua css() để chỉ in ra preset/mã màu hợp lệ.
-        'background' => \App\Support\BoardBackground::css(old('background')),
-        'visibility' => \App\Enums\BoardVisibility::tryFrom((string) old('visibility'))?->value
-            ?? \App\Enums\BoardVisibility::default()->value,
+        'background' => \App\Models\Board::safeBackground(old('background')),
+        'visibility' => in_array(old('visibility'), \App\Models\Board::VISIBILITIES, true) ? old('visibility') : 'workspace',
         'submitLabel' => 'Tạo mới',
       ])
     </form>
@@ -64,7 +61,6 @@
 @if ($errors->createBoard->any())
   @push('scripts')
     <script>
-      // Có lỗi validate: mở lại modal tạo bảng.
       document.addEventListener('DOMContentLoaded', function () { openModal('createBoardModal'); });
     </script>
   @endpush
