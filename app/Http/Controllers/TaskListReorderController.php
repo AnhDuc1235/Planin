@@ -22,7 +22,7 @@ class TaskListReorderController extends Controller
     public function __invoke(MoveTaskListRequest $request, TaskList $list): JsonResponse
     {
         return response()->json(
-            $this->reorder->moveList($list, (int) $request->validated('position')),
+            $this->reorder->moveList($list, (int) $request->validated('position'), $request->user()),
         );
     }
 }

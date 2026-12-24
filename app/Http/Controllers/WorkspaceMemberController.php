@@ -24,7 +24,7 @@ class WorkspaceMemberController extends Controller
 
     public function store(InviteMemberRequest $request, Workspace $workspace): RedirectResponse
     {
-        $user = $this->members->invite($workspace, $request->validated('email'), $request->validated('role'));
+        $user = $this->members->invite($workspace, $request->user(), $request->validated('email'), $request->validated('role'));
 
         return $this->backToMembers($workspace, "Đã thêm {$user->name} vào không gian làm việc.");
     }
@@ -33,7 +33,7 @@ class WorkspaceMemberController extends Controller
     {
         abort_unless($workspace->isMember($member), 404);
 
-        $this->members->changeRole($workspace, $member, WorkspaceRole::from($request->validated('role')));
+        $this->members->changeRole($workspace, $member, WorkspaceRole::from($request->validated('role')), $request->user());
 
         return $this->backToMembers($workspace, 'Đã cập nhật vai trò thành viên.');
     }
@@ -43,7 +43,7 @@ class WorkspaceMemberController extends Controller
         $this->authorize('removeMember', [$workspace, $member]);
         abort_unless($workspace->isMember($member), 404);
 
-        $this->members->remove($workspace, $member);
+        $this->members->remove($workspace, $member, $request->user());
 
         // Admin tự xóa chính mình: không còn quyền xem workspace (nếu riêng tư) nên về trang chung.
         if ($member->is($request->user())) {

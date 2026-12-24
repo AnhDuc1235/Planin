@@ -98,6 +98,9 @@ final class KanbanPayload
                 ->all(),
             'comments_count' => (int) $task->comments_count,
             'attachments_count' => (int) $task->attachments_count,
+            'checklists_count' => (int) $task->checklists_count,
+            'checklist_items_count' => (int) $task->checklist_items_count,
+            'completed_checklist_items_count' => (int) $task->completed_checklist_items_count,
         ];
     }
 }

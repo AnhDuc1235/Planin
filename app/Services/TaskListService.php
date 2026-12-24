@@ -4,7 +4,10 @@ namespace App\Services;
 
 use App\Models\Board;
 use App\Models\TaskList;
+use App\Models\User;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Nghiệp vụ CỘT (task list). Service không kiểm tra quyền (đã có TaskListPolicy/FormRequest); chỉ lo dữ liệu.
@@ -15,49 +18,107 @@ use Illuminate\Support\Facades\DB;
  *
  * Lưu trữ/xóa một cột KHÔNG lan xuống thẻ (thẻ vẫn nằm nguyên trong cột đó, giống quy ước của bảng):
  * truy vấn thẻ đi thẳng vào bảng tasks phải dùng Task::onLiveBoard() để bỏ qua thẻ của cột/bảng đã xóa.
- * Khôi phục cột đã lưu trữ làm ở bước 13.3.
  */
 class TaskListService
 {
+    public function __construct(private readonly ActivityLogService $activityLogs)
+    {
+    }
+
     /**
      * Thêm cột vào CUỐI bảng. board_id và position do server gán, không nhận từ input.
      */
-    public function create(Board $board, string $name): TaskList
+    public function create(Board $board, string $name, User $actor): TaskList
     {
-        return DB::transaction(function () use ($board, $name) {
+        return DB::transaction(function () use ($board, $name, $actor) {
             // Khóa dòng bảng để hai request thêm cột cùng lúc không cấp trùng position
             // (SQLite bỏ qua khóa, MySQL/PostgreSQL có tác dụng).
             Board::whereKey($board->getKey())->lockForUpdate()->value('id');
 
-            return TaskList::create([
+            $list = TaskList::create([
                 'board_id' => $board->getKey(),
                 'name' => $name,
                 'position' => $this->nextPosition($board),
             ]);
+
+            $this->activityLogs->taskList($actor, $list, 'created', 'Đã tạo cột.');
+
+            return $list;
         });
     }
 
-    public function rename(TaskList $list, string $name): TaskList
+    public function rename(TaskList $list, string $name, User $actor): TaskList
     {
-        $list->update(['name' => $name]);
+        return DB::transaction(function () use ($list, $name, $actor) {
+            $list->fill(['name' => $name]);
+            $changedFields = array_keys($list->getDirty());
+            $list->save();
 
-        return $list;
+            if ($changedFields !== []) {
+                $this->activityLogs->taskList($actor, $list, 'updated', 'Đã đổi tên cột.', [
+                    'fields' => $changedFields,
+                ]);
+            }
+
+            return $list;
+        });
     }
 
     /** Lưu trữ: ẩn khỏi bảng (Board::activeTaskLists), hiện ở Board::archivedTaskLists(). */
-    public function archive(TaskList $list): TaskList
+    public function archive(TaskList $list, User $actor): TaskList
     {
-        if (! $list->isArchived()) {
-            $list->forceFill(['archived_at' => now()])->save();
-        }
+        return DB::transaction(function () use ($list, $actor) {
+            if (! $list->isArchived()) {
+                $list->forceFill(['archived_at' => now()])->save();
+                $this->activityLogs->taskList($actor, $list, 'archived', 'Đã lưu trữ cột.');
+            }
 
-        return $list;
+            return $list;
+        });
+    }
+
+    /** Khôi phục cột về cuối bảng đang hoạt động. */
+    public function restore(TaskList $list, User $actor): TaskList
+    {
+        return DB::transaction(function () use ($list, $actor) {
+            Board::query()->whereKey($list->board_id)->lockForUpdate()->value('id');
+
+            $fresh = TaskList::query()->lockForUpdate()->find($list->getKey());
+            $board = $fresh ? Board::query()->find($fresh->board_id) : null;
+
+            if (! $fresh || ! $board) {
+                throw new ModelNotFoundException();
+            }
+
+            if (! $fresh->isArchived()) {
+                throw ValidationException::withMessages([
+                    'list' => 'Cột này chưa được lưu trữ.',
+                ]);
+            }
+
+            if ($board->isArchived()) {
+                throw ValidationException::withMessages([
+                    'list' => 'Hãy khôi phục bảng chứa cột trước.',
+                ]);
+            }
+
+            $fresh->forceFill([
+                'archived_at' => null,
+                'position' => $this->nextPosition($board),
+            ])->save();
+            $this->activityLogs->taskList($actor, $fresh, 'restored', 'Đã khôi phục cột.');
+
+            return $fresh;
+        });
     }
 
     /** Xóa mềm một cột (SoftDeletes). */
-    public function delete(TaskList $list): void
+    public function delete(TaskList $list, User $actor): void
     {
-        $list->delete();
+        DB::transaction(function () use ($list, $actor) {
+            $list->delete();
+            $this->activityLogs->taskList($actor, $list, 'deleted', 'Đã xóa cột.');
+        });
     }
 
     /**

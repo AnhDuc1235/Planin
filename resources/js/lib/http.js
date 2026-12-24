@@ -56,8 +56,9 @@ async function request(method, url, body) {
     const options = { method, headers, credentials: 'same-origin' };
 
     if (body !== undefined) {
-        headers['Content-Type'] = 'application/json';
-        options.body = JSON.stringify(body);
+        const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+        if (!isFormData) headers['Content-Type'] = 'application/json';
+        options.body = isFormData ? body : JSON.stringify(body);
     }
 
     let response;

@@ -29,7 +29,7 @@ class TaskMoveController extends Controller
         $this->authorize('move', [$task, $target]);
 
         return response()->json(
-            $this->reorder->moveTask($task, $target, (int) $request->validated('position')),
+            $this->reorder->moveTask($task, $target, (int) $request->validated('position'), $request->user()),
         );
     }
 }

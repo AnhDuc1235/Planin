@@ -9,6 +9,8 @@ use App\Models\TaskList;
 use App\Services\TaskService;
 use App\Support\KanbanPayload;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
@@ -45,27 +47,37 @@ class TaskController extends Controller
     /** Sửa thẻ. 200 + { task } (chi tiết, gồm mô tả). */
     public function update(UpdateTaskRequest $request, Task $task): JsonResponse
     {
-        $task = $this->tasks->update($task, $request->validated());
+        $task = $this->tasks->update($task, $request->validated(), $request->user());
 
         return response()->json(['task' => KanbanPayload::taskDetail($this->tasks->forPayload($task))]);
     }
 
     /** Lưu trữ thẻ. 204. */
-    public function archive(Task $task): Response
+    public function archive(Request $request, Task $task): Response
     {
         $this->authorize('archive', $task);
 
-        $this->tasks->archive($task);
+        $this->tasks->archive($task, $request->user());
 
         return response()->noContent();
     }
 
+    public function restore(Request $request, Task $task): RedirectResponse
+    {
+        $this->authorize('restore', $task);
+        $boardId = $task->taskList->board_id;
+        $this->tasks->restore($task, $request->user());
+
+        return redirect()->route('boards.archived-items', $boardId)
+            ->with('success', 'Đã khôi phục thẻ.');
+    }
+
     /** Xóa thẻ. 204. */
-    public function destroy(Task $task): Response
+    public function destroy(Request $request, Task $task): Response
     {
         $this->authorize('delete', $task);
 
-        $this->tasks->delete($task);
+        $this->tasks->delete($task, $request->user());
 
         return response()->noContent();
     }

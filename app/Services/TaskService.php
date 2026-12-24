@@ -6,7 +6,9 @@ use App\Models\Board;
 use App\Models\Task;
 use App\Models\TaskList;
 use App\Models\User;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Nghiệp vụ THẺ (task). Service không kiểm tra quyền (đã có TaskPolicy/FormRequest); chỉ lo dữ liệu.
@@ -15,27 +17,34 @@ use Illuminate\Support\Facades\DB;
  *   hoạt động  --archive-->  lưu trữ (archived_at != null)
  *   hoạt động / lưu trữ  --delete-->  xóa mềm (deleted_at != null)
  * Hoàn thành là trạng thái RIÊNG (completed_at), không liên quan lưu trữ.
- * Khôi phục thẻ đã lưu trữ làm ở bước 13.3.
  */
 class TaskService
 {
+    public function __construct(private readonly ActivityLogService $activityLogs)
+    {
+    }
+
     /**
      * Thêm thẻ vào CUỐI cột. task_list_id, user_id (người tạo) và position do server gán, không nhận từ input.
      * Các trường còn lại lấy mặc định của DB (độ ưu tiên 'medium', chưa hoàn thành, không hạn chót).
      */
     public function create(TaskList $list, User $creator, string $title): Task
-{
-    return DB::transaction(function () use ($list, $creator, $title) {
-        Board::query()->whereKey($list->board_id)->lockForUpdate()->value('id');
+    {
+        return DB::transaction(function () use ($list, $creator, $title) {
+            Board::query()->whereKey($list->board_id)->lockForUpdate()->value('id');
 
-        return Task::create([
-            'task_list_id' => $list->getKey(),
-            'user_id' => $creator->getKey(),
-            'title' => $title,
-            'position' => $this->nextPosition($list),
-        ]);
-    });
-}
+            $task = Task::create([
+                'task_list_id' => $list->getKey(),
+                'user_id' => $creator->getKey(),
+                'title' => $title,
+                'position' => $this->nextPosition($list),
+            ]);
+
+            $this->activityLogs->task($creator, $task, 'created', 'Đã tạo thẻ.', taskList: $list);
+
+            return $task;
+        });
+    }
 
     /**
      * Sửa thẻ. CHỈ áp dụng các khóa có mặt trong $data (khóa vắng = giữ nguyên):
@@ -46,56 +55,124 @@ class TaskService
      *
      * @param  array{title?: string, description?: ?string, due_date?: ?string, completed?: bool}  $data  (đã validate)
      */
-    public function update(Task $task, array $data): Task
+    public function update(Task $task, array $data, User $actor): Task
     {
-        if (array_key_exists('title', $data)) {
-            $task->title = $data['title'];
-        }
+        return DB::transaction(function () use ($task, $data, $actor) {
+            $wasCompleted = $task->completed_at !== null;
 
-        if (array_key_exists('description', $data)) {
-            $description = $data['description'];
-            // Mô tả chỉ có khoảng trắng coi như không có mô tả.
-            $task->description = ($description === null || trim($description) === '') ? null : $description;
-        }
+            if (array_key_exists('title', $data)) {
+                $task->title = $data['title'];
+            }
 
-        if (array_key_exists('due_date', $data)) {
-            $task->due_date = $data['due_date']; // cast datetime tự parse chuỗi; null = xóa hạn chót
-        }
+            if (array_key_exists('description', $data)) {
+                $description = $data['description'];
+                // Mô tả chỉ có khoảng trắng coi như không có mô tả.
+                $task->description = ($description === null || trim($description) === '') ? null : $description;
+            }
 
-        if (array_key_exists('completed', $data)) {
-            $this->applyCompleted($task, (bool) $data['completed']);
-        }
+            if (array_key_exists('due_date', $data)) {
+                $task->due_date = $data['due_date']; // cast datetime tự parse chuỗi; null = xóa hạn chót
+            }
 
-        $task->save();
+            if (array_key_exists('completed', $data)) {
+                $this->applyCompleted($task, (bool) $data['completed']);
+            }
 
-        return $task;
+            $changedFields = array_keys($task->getDirty());
+            if ($changedFields === []) {
+                return $task;
+            }
+
+            $task->save();
+            $completed = ! $wasCompleted && $task->completed_at !== null;
+            $this->activityLogs->task(
+                $actor,
+                $task,
+                $completed ? 'completed' : 'updated',
+                $completed ? 'Đã hoàn thành thẻ.' : 'Đã cập nhật thông tin thẻ.',
+                ['fields' => $changedFields],
+            );
+
+            return $task;
+        });
     }
 
     /** Lưu trữ: ẩn khỏi cột (Task::activeTasks), hiện ở TaskList::archivedTasks(). */
-    public function archive(Task $task): Task
+    public function archive(Task $task, User $actor): Task
     {
-        if (! $task->isArchived()) {
-            $task->forceFill(['archived_at' => now()])->save();
-        }
+        return DB::transaction(function () use ($task, $actor) {
+            if (! $task->isArchived()) {
+                $task->forceFill(['archived_at' => now()])->save();
+                $this->activityLogs->task($actor, $task, 'archived', 'Đã lưu trữ thẻ.');
+            }
 
-        return $task;
+            return $task;
+        });
+    }
+
+    /** Khôi phục thẻ về cuối cột đang hoạt động. */
+    public function restore(Task $task, User $actor): Task
+    {
+        return DB::transaction(function () use ($task, $actor) {
+            $listId = (int) $task->task_list_id;
+            $boardId = (int) TaskList::query()->whereKey($listId)->value('board_id');
+            Board::query()->whereKey($boardId)->lockForUpdate()->value('id');
+
+            $fresh = Task::query()->lockForUpdate()->find($task->getKey());
+            $list = $fresh ? TaskList::query()->lockForUpdate()->find($fresh->task_list_id) : null;
+            $board = $list ? Board::query()->find($list->board_id) : null;
+
+            if (! $fresh || ! $list || ! $board) {
+                throw new ModelNotFoundException();
+            }
+
+            if (! $fresh->isArchived()) {
+                throw ValidationException::withMessages([
+                    'task' => 'Thẻ này chưa được lưu trữ.',
+                ]);
+            }
+
+            if ($list->isArchived() || $board->isArchived()) {
+                throw ValidationException::withMessages([
+                    'task' => 'Hãy khôi phục bảng và cột chứa thẻ trước.',
+                ]);
+            }
+
+            $fresh->forceFill([
+                'archived_at' => null,
+                'position' => $this->nextPosition($list),
+            ])->save();
+            $this->activityLogs->task($actor, $fresh, 'restored', 'Đã khôi phục thẻ.', taskList: $list);
+
+            return $fresh;
+        });
     }
 
     /** Xóa mềm một thẻ (SoftDeletes). */
-    public function delete(Task $task): void
+    public function delete(Task $task, User $actor): void
     {
-        $task->delete();
+        DB::transaction(function () use ($task, $actor) {
+            $task->delete();
+            $this->activityLogs->task($actor, $task, 'deleted', 'Đã xóa thẻ.');
+        });
     }
 
     /**
-     * Nạp đủ quan hệ để dựng JSON bằng KanbanPayload (nhãn, người được giao, đếm bình luận/tệp, cột chứa thẻ).
+     * Nạp đủ quan hệ để dựng JSON bằng KanbanPayload (nhãn, người được giao, các bộ đếm, cột chứa thẻ).
      * Gọi trước KanbanPayload::task()/taskDetail() khi trả một thẻ lẻ (không đi qua BoardService::loadKanban).
      */
     public function forPayload(Task $task): Task
     {
         return $task->loadMissing('taskList')
             ->load(['labels', 'assignees'])
-            ->loadCount(['comments', 'attachments']);
+            ->loadCount([
+                'comments',
+                'attachments',
+                'checklists',
+                'checklistItems',
+                'checklistItems as completed_checklist_items_count' => fn ($items) => $items
+                    ->where('checklist_items.is_completed', true),
+            ]);
     }
 
     private function applyCompleted(Task $task, bool $completed): void

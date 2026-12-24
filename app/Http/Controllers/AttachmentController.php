@@ -2,64 +2,81 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreAttachmentRequest;
 use App\Models\Attachment;
-use Illuminate\Http\Request;
+use App\Models\Task;
+use App\Models\User;
+use App\Services\AttachmentService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AttachmentController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function __construct(private readonly AttachmentService $attachments)
     {
-        //
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
+    public function index(Task $task): JsonResponse
     {
-        //
+        $this->authorize('viewAny', [Attachment::class, $task]);
+
+        $attachments = $task->attachments()
+            ->with('user:id,name')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (Attachment $attachment) => $this->payload($attachment));
+
+        return response()->json(['attachments' => $attachments]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
+    public function store(StoreAttachmentRequest $request, Task $task): JsonResponse
     {
-        //
+        $user = $request->user();
+        $file = $request->validated('file');
+        abort_unless($user instanceof User, 401);
+        abort_unless($file instanceof UploadedFile, 422);
+
+        $attachment = $this->attachments->upload($task, $user, $file);
+        $attachment->load('user:id,name');
+
+        return response()->json(['attachment' => $this->payload($attachment)], 201);
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(Attachment $attachment)
+    public function download(Attachment $attachment): StreamedResponse
     {
-        //
+        $this->authorize('view', $attachment);
+
+        $disk = Storage::disk(AttachmentService::DISK);
+        abort_unless($disk->exists($attachment->file_path), 404);
+
+        return $disk->download($attachment->file_path, $attachment->file_name, [
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(Attachment $attachment)
+    public function destroy(Attachment $attachment): Response
     {
-        //
+        $this->authorize('delete', $attachment);
+        $this->attachments->delete($attachment);
+
+        return response()->noContent();
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, Attachment $attachment)
+    private function payload(Attachment $attachment): array
     {
-        //
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(Attachment $attachment)
-    {
-        //
+        return [
+            'id' => $attachment->getKey(),
+            'file_name' => $attachment->file_name,
+            'file_size' => $attachment->file_size,
+            'created_at' => $attachment->created_at?->toIso8601String(),
+            'download_url' => route('attachments.download', $attachment),
+            'user' => [
+                'id' => $attachment->user->getKey(),
+                'name' => $attachment->user->name,
+            ],
+        ];
     }
 }

@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, provide, ref } from 'vue';
 import draggable from 'vuedraggable';
 import AddListForm from '@/components/AddListForm.vue';
+import BoardActivityPanel from '@/components/BoardActivityPanel.vue';
 import ListColumn from '@/components/ListColumn.vue';
 import TaskModal from '@/components/TaskModal.vue';
 import { useBoardDrag } from '@/composables/useBoardDrag';
@@ -24,6 +25,7 @@ const props = defineProps({
     labels: { type: Array, default: () => [] },
     // Bảng màu tạo nhãn do server quy định (config/planin.php): [{ value: '#AA6ADA', name: 'Tím' }]
     labelColors: { type: Array, default: () => [] },
+    currentUserId: { type: [Number, String], default: null },
     // Người có thể được giao thẻ (thành viên workspace xem được bảng): [{ id, name, initials, avatar_url }].
     // Server chỉ gửi cho người sửa được; viewer/khách nhận mảng rỗng.
     members: { type: Array, default: () => [] },
@@ -57,7 +59,8 @@ provide('boardTasks', { createTask, loadTask, updateTask, archiveTask, deleteTas
 
 // Thẻ đang mở trong modal. Tìm theo id trong columns: thẻ bị lưu trữ/xóa (kể cả cả cột bị gỡ) thì
 // activeTask thành null và modal tự đóng.
-const openTaskId = ref(null);
+const requestedTaskId = new URLSearchParams(window.location.search).get('task');
+const openTaskId = ref(/^\d+$/.test(requestedTaskId ?? '') ? Number(requestedTaskId) : null);
 const activeLocation = computed(() => {
     if (openTaskId.value === null) return null;
     for (const list of columns.value) {
@@ -69,6 +72,21 @@ const activeLocation = computed(() => {
 const activeTask = computed(() => activeLocation.value?.task ?? null);
 // Tên cột hiện tại của thẻ đang mở: lấy từ columns nên luôn đúng sau khi kéo thả (kể cả khi rollback).
 const activeListName = computed(() => activeLocation.value?.list.name ?? '');
+
+function updateActiveTaskCommentCount(count) {
+    const task = activeLocation.value?.task;
+    if (task) task.comments_count = count;
+}
+
+function updateActiveTaskAttachmentCount(count) {
+    const task = activeLocation.value?.task;
+    if (task) task.attachments_count = count;
+}
+
+function updateActiveTaskChecklistProgress(progress) {
+    const task = activeLocation.value?.task;
+    if (task) Object.assign(task, progress);
+}
 
 provide('boardLabels', {
     labels: labelActions.labels,
@@ -161,8 +179,14 @@ async function scrollToEnd() {
             :key="activeTask.id"
             :task="activeTask"
             :column-name="activeListName"
+            :current-user-id="currentUserId"
+            @comments-count-change="updateActiveTaskCommentCount"
+            @attachments-count-change="updateActiveTaskAttachmentCount"
+            @checklists-progress-change="updateActiveTaskChecklistProgress"
             @close="openTaskId = null"
         />
+
+        <BoardActivityPanel :board-id="board.id" />
 
         <div
             v-if="toast"

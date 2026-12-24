@@ -18,12 +18,16 @@ use Illuminate\Validation\ValidationException;
  */
 class MemberService
 {
+    public function __construct(private readonly ActivityLogService $activityLogs)
+    {
+    }
+
     /**
      * Mời một người dùng đã có tài khoản vào workspace (thêm thẳng, không có bước chấp nhận).
      *
      * @throws ValidationException lỗi vào error bag 'inviteMember'
      */
-    public function invite(Workspace $workspace, string $email, ?string $role = null): User
+    public function invite(Workspace $workspace, User $actor, string $email, ?string $role = null): User
     {
         $user = User::where('email', $email)->first(); // user đã xóa mềm tự bị loại
 
@@ -34,12 +38,16 @@ class MemberService
         $roleValue = (WorkspaceRole::tryFrom((string) $role) ?? WorkspaceRole::default())->value;
 
         try {
-            DB::transaction(function () use ($workspace, $user, $roleValue) {
+            DB::transaction(function () use ($workspace, $actor, $user, $roleValue) {
                 if ($workspace->isMember($user)) {
                     throw $this->inviteError('Người này đã là thành viên của không gian làm việc.');
                 }
 
                 $workspace->members()->attach($user->getKey(), ['role' => $roleValue]);
+                $this->activityLogs->workspace($actor, $workspace, 'member_added', 'Đã thêm thành viên vào không gian làm việc.', [
+                    'member_id' => $user->getKey(),
+                    'role' => $roleValue,
+                ]);
             });
         } catch (UniqueConstraintViolationException) {
             // Hai yêu cầu mời cùng lúc: unique (workspace_id, user_id) chặn ở DB.
@@ -55,11 +63,14 @@ class MemberService
      * @throws AuthorizationException  đổi role của chủ sở hữu hoặc của người không phải thành viên
      * @throws ValidationException     giáng cấp admin cuối cùng (error bag 'updateMemberRole')
      */
-    public function changeRole(Workspace $workspace, User $target, WorkspaceRole $role): void
+    public function changeRole(Workspace $workspace, User $target, WorkspaceRole $role, User $actor): void
     {
         $this->assertManageable($workspace, $target);
 
         $current = $workspace->roleOf($target);
+        if ($current === null) {
+            throw new AuthorizationException('Không thể thay đổi vai trò của thành viên không hợp lệ.');
+        }
 
         if ($current === $role) {
             return;
@@ -71,29 +82,40 @@ class MemberService
             ])->errorBag('updateMemberRole');
         }
 
-        $workspace->members()->updateExistingPivot($target->getKey(), ['role' => $role->value]);
+        DB::transaction(function () use ($workspace, $target, $role, $current, $actor) {
+            $updated = $workspace->members()->updateExistingPivot($target->getKey(), ['role' => $role->value]);
+            if ($updated === 0) {
+                throw new AuthorizationException('Thành viên không còn trong không gian làm việc này.');
+            }
+
+            $this->activityLogs->workspace($actor, $workspace, 'role_changed', 'Đã thay đổi vai trò thành viên.', [
+                'member_id' => $target->getKey(),
+                'from_role' => $current->value,
+                'to_role' => $role->value,
+            ]);
+        });
         $workspace->forgetRoleCache();
     }
 
     /** Admin xóa một thành viên khỏi workspace. */
-    public function remove(Workspace $workspace, User $target): void
+    public function remove(Workspace $workspace, User $target, User $actor): void
     {
         $this->assertManageable($workspace, $target);
-        $this->detachMember($workspace, $target);
+        $this->detachMember($workspace, $target, $actor, 'member_removed', 'Đã xóa thành viên khỏi không gian làm việc.');
     }
 
     /** Thành viên tự rời workspace. Chủ sở hữu không được rời (chỉ có thể xóa workspace). */
-    public function leave(Workspace $workspace, User $user): void
+    public function leave(Workspace $workspace, User $actor): void
     {
-        if ($workspace->isOwnedBy($user)) {
+        if ($workspace->isOwnedBy($actor)) {
             throw new AuthorizationException('Chủ sở hữu không thể rời khỏi không gian làm việc của mình.');
         }
 
-        if (! $workspace->isMember($user)) {
+        if (! $workspace->isMember($actor)) {
             throw new AuthorizationException('Bạn không phải thành viên của không gian làm việc này.');
         }
 
-        $this->detachMember($workspace, $user);
+        $this->detachMember($workspace, $actor, $actor, 'member_left', 'Thành viên đã rời không gian làm việc.');
     }
 
     /** Không đụng vào chủ sở hữu; $target phải là thành viên; không để workspace hết admin. */
@@ -118,14 +140,23 @@ class MemberService
      * người được giao ở các thẻ, và gắn sao các bảng. Dùng truy vấn thô để dọn cả
      * thẻ/bảng đã xóa mềm hoặc lưu trữ.
      */
-    private function detachMember(Workspace $workspace, User $user): void
+    private function detachMember(
+        Workspace $workspace,
+        User $user,
+        User $actor,
+        string $action,
+        string $description,
+    ): void
     {
         if ($workspace->roleOf($user) === WorkspaceRole::Admin && $this->adminCount($workspace) <= 1) {
             throw new AuthorizationException('Không gian làm việc phải còn ít nhất một quản trị viên.');
         }
 
-        DB::transaction(function () use ($workspace, $user) {
-            $workspace->members()->detach($user->getKey());
+        DB::transaction(function () use ($workspace, $user, $actor, $action, $description) {
+            $detached = $workspace->members()->detach($user->getKey());
+            if ($detached === 0) {
+                throw new AuthorizationException('Thành viên không còn trong không gian làm việc này.');
+            }
 
             DB::table('task_assignees')
                 ->where('user_id', $user->getKey())
@@ -144,6 +175,10 @@ class MemberService
                     $query->select('id')->from('boards')->where('workspace_id', $workspace->getKey());
                 })
                 ->delete();
+
+            $this->activityLogs->workspace($actor, $workspace, $action, $description, [
+                'member_id' => $user->getKey(),
+            ]);
         });
 
         $workspace->forgetRoleCache();

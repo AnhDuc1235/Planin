@@ -2,64 +2,53 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreChecklistRequest;
+use App\Http\Requests\UpdateChecklistRequest;
 use App\Models\Checklist;
-use Illuminate\Http\Request;
+use App\Models\Task;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 
 class ChecklistController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function index(Task $task): JsonResponse
     {
-        //
+        $this->authorize('viewAny', [Checklist::class, $task]);
+
+        return response()->json([
+            'checklists' => $task->checklists()->with('items')->get(),
+        ]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
+    public function store(StoreChecklistRequest $request, Task $task): JsonResponse
     {
-        //
+        $maxPosition = Checklist::query()
+            ->where('task_id', $task->getKey())
+            ->max('position');
+
+        $checklist = $task->checklists()->create([
+            'title' => $request->validated('title'),
+            'position' => $maxPosition === null ? 0 : (int) $maxPosition + 1,
+        ]);
+        $checklist->load('items');
+
+        return response()->json(['checklist' => $checklist], 201);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
+    public function update(UpdateChecklistRequest $request, Checklist $checklist): JsonResponse
     {
-        //
+        $checklist->update($request->validated());
+        $checklist->load('items');
+
+        return response()->json(['checklist' => $checklist]);
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(Checklist $checklist)
+    public function destroy(Checklist $checklist): Response
     {
-        //
-    }
+        $this->authorize('delete', $checklist);
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(Checklist $checklist)
-    {
-        //
-    }
+        $checklist->delete();
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, Checklist $checklist)
-    {
-        //
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(Checklist $checklist)
-    {
-        //
+        return response()->noContent();
     }
 }

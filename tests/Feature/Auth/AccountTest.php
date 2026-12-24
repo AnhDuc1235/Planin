@@ -110,36 +110,109 @@ class AccountTest extends TestCase
         $this->assertSame('member', $fresh->role);
     }
 
-    public function test_user_can_upload_replace_and_remove_avatar(): void
-    {
-        Storage::fake('public');
-        $user = User::factory()->create();
+    public function test_user_can_upload_avatar(): void
+{
+    Storage::fake('public');
 
-        $this->actingAs($user)->put(route('account.update'), [
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->put(route('account.update'), [
             'name' => $user->name,
             'avatar' => UploadedFile::fake()->image('a.jpg', 200, 200),
-        ])->assertSessionHasNoErrors();
+        ])
+        ->assertSessionHasNoErrors();
 
-        $first = $user->fresh()->avatar;
-        $this->assertNotNull($first);
-        Storage::disk('public')->assertExists($first);
+    $avatar = $user->fresh()->avatar;
 
-        // Thay ảnh -> file cũ bị xóa.
-        $this->put(route('account.update'), [
+    $this->assertNotNull($avatar);
+    Storage::disk('public')->assertExists($avatar);
+}
+
+public function test_user_can_replace_avatar(): void
+{
+    Storage::fake('public');
+
+    $user = User::factory()->create();
+
+    $first = UploadedFile::fake()->image('a.jpg');
+
+    $user->avatar = $first->store('avatars', 'public');
+    $user->save();
+
+    $oldAvatar = $user->avatar;
+
+    $this->actingAs($user)
+        ->put(route('account.update'), [
             'name' => $user->name,
-            'avatar' => UploadedFile::fake()->image('b.png', 200, 200),
-        ]);
+            'avatar' => UploadedFile::fake()->image('b.png'),
+        ])
+        ->assertSessionHasNoErrors();
 
-        $second = $user->fresh()->avatar;
-        $this->assertNotSame($first, $second);
-        Storage::disk('public')->assertMissing($first);
-        Storage::disk('public')->assertExists($second);
+    $newAvatar = $user->fresh()->avatar;
 
-        // Xóa ảnh.
-        $this->put(route('account.update'), ['name' => $user->name, 'remove_avatar' => '1']);
+    $this->assertNotSame($oldAvatar, $newAvatar);
 
-        $this->assertNull($user->fresh()->avatar);
-        Storage::disk('public')->assertMissing($second);
+    Storage::disk('public')->assertMissing($oldAvatar);
+    Storage::disk('public')->assertExists($newAvatar);
+}
+
+public function test_user_can_remove_avatar(): void
+{
+    Storage::fake('public');
+
+    $user = User::factory()->create();
+
+    $user->avatar = UploadedFile::fake()
+        ->image('a.jpg')
+        ->store('avatars', 'public');
+
+    $user->save();
+
+    $oldAvatar = $user->avatar;
+
+    $this->actingAs($user)
+        ->put(route('account.update'), [
+            'name' => $user->name,
+            'remove_avatar' => '1',
+        ])
+        ->assertSessionHasNoErrors();
+
+    $this->assertNull($user->fresh()->avatar);
+
+    Storage::disk('public')->assertMissing($oldAvatar);
+}
+
+    public function test_user_can_upload_replace_and_remove_avatar(): void
+    {
+            Storage::fake('public');
+            $user = User::factory()->create();
+
+            $this->actingAs($user)->put(route('account.update'), [
+                'name' => $user->name,
+                'avatar' => UploadedFile::fake()->image('a.jpg', 200, 200),
+            ])->assertSessionHasNoErrors();
+
+            $first = $user->fresh()->avatar;
+            $this->assertNotNull($first);
+            Storage::disk('public')->assertExists($first);
+
+            // Thay ảnh -> file cũ bị xóa.
+            $this->put(route('account.update'), [
+                'name' => $user->name,
+                'avatar' => UploadedFile::fake()->image('b.png', 200, 200),
+            ]);
+
+            $second = $user->fresh()->avatar;
+            $this->assertNotSame($first, $second);
+            Storage::disk('public')->assertMissing($first);
+            Storage::disk('public')->assertExists($second);
+
+            // Xóa ảnh.
+            $this->put(route('account.update'), ['name' => $user->name, 'remove_avatar' => '1']);
+
+            $this->assertNull($user->fresh()->avatar);
+            Storage::disk('public')->assertMissing($second);
     }
 
     public function test_avatar_must_be_a_small_raster_image(): void
