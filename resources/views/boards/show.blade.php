@@ -59,6 +59,12 @@
             </svg>
             <span>Sửa bảng</span>
           </button>
+          <form method="POST" action="{{ route('boards.duplicate', $board) }}">
+            @csrf
+            <button type="submit" class="flex items-center space-x-1.5 px-3 py-1.5 rounded bg-white/20 hover:bg-white/30 text-xs font-semibold transition cursor-pointer">
+              <span>Sao chép bảng</span>
+            </button>
+          </form>
         @endcan
 
         @can('restore', $board)

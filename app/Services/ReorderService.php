@@ -74,6 +74,17 @@ class ReorderService
             $destId = (int) $dest->getKey();
             $sourceId = (int) $source->getKey();
 
+            if ($sourceId !== $destId && $dest->wip_limit !== null) {
+                $activeInDestination = Task::query()
+                    ->where('task_list_id', $destId)
+                    ->whereNull('archived_at')
+                    ->count();
+
+                if ($activeInDestination >= $dest->wip_limit) {
+                    throw $this->invalid('to_list_id', 'Cột đích đã đạt giới hạn WIP (' . $dest->wip_limit . ' thẻ).');
+                }
+            }
+
             // Cột đích: chèn thẻ vào đúng chỗ rồi đánh số lại (thẻ được chuyển cột ngay ở bước này).
             $destOrder = $this->insertAt($this->taskRows($destId, $taskId), $taskId, $index);
             $this->applyTaskOrder($destOrder, $destId);

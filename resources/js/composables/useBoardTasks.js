@@ -93,5 +93,17 @@ export function useBoardTasks(columns) {
         return null;
     }
 
-    return { createTask, loadTask, updateTask, archiveTask, deleteTask };
+    /** Sao chép thẻ vào cuối cột hiện tại. */
+    async function duplicateTask(task) {
+        try {
+            const data = await http.post(`/tasks/${task.id}/duplicate`);
+            const found = locate(task.id);
+            if (found) found.list.tasks.push(data.task);
+            return null;
+        } catch (error) {
+            return errorMessage(error);
+        }
+    }
+
+    return { createTask, loadTask, updateTask, archiveTask, deleteTask, duplicateTask };
 }

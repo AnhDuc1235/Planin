@@ -112,6 +112,10 @@ class AccountTest extends TestCase
 
     public function test_user_can_upload_replace_and_remove_avatar(): void
     {
+        if (! extension_loaded('gd')) {
+            $this->markTestSkipped('Kiểm tra ảnh avatar cần PHP GD.');
+        }
+
         Storage::fake('public');
         $user = User::factory()->create();
 
@@ -144,6 +148,10 @@ class AccountTest extends TestCase
 
     public function test_avatar_must_be_a_small_raster_image(): void
     {
+        if (! extension_loaded('gd')) {
+            $this->markTestSkipped('Kiểm tra ảnh avatar cần PHP GD.');
+        }
+
         Storage::fake('public');
         $user = User::factory()->create();
 

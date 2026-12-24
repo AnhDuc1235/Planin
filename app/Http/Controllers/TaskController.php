@@ -60,6 +60,16 @@ class TaskController extends Controller
         return response()->noContent();
     }
 
+    /** Sao chép thẻ sang cuối cột hiện tại. */
+    public function duplicate(Task $task): JsonResponse
+    {
+        $this->authorize('update', $task);
+
+        $copy = $this->tasks->duplicate($task, request()->user());
+
+        return response()->json(['task' => KanbanPayload::task($this->tasks->forPayload($copy))], 201);
+    }
+
     /** Xóa thẻ. 204. */
     public function destroy(Task $task): Response
     {

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, provide, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue';
 import draggable from 'vuedraggable';
 import AddListForm from '@/components/AddListForm.vue';
 import ListColumn from '@/components/ListColumn.vue';
@@ -30,10 +30,10 @@ const props = defineProps({
 });
 
 // Cột đang hiển thị + thao tác (thêm, đổi tên, lưu trữ, xóa) gọi backend không tải lại trang.
-const { columns, createList, renameList, archiveList, deleteList } = useBoardLists(props.board.id, props.lists);
+const { columns, createList, renameList, archiveList, deleteList, duplicateList } = useBoardLists(props.board.id, props.lists);
 
 // Thao tác thẻ (thêm, xem chi tiết, sửa, lưu trữ, xóa) trên cùng danh sách cột.
-const { createTask, loadTask, updateTask, archiveTask, deleteTask } = useBoardTasks(columns);
+const { createTask, loadTask, updateTask, archiveTask, deleteTask, duplicateTask } = useBoardTasks(columns);
 
 // Nhãn của bảng (+ gán/gỡ cho thẻ) và người được giao: cập nhật thẻ trong `columns` sau khi server xác nhận.
 const labelActions = useBoardLabels(columns, props.board.id, props.labels);
@@ -52,8 +52,8 @@ provide('boardPermissions', {
     role: computed(() => props.role),
     canEdit: computed(() => props.canEdit),
 });
-provide('boardLists', { createList, renameList, archiveList, deleteList });
-provide('boardTasks', { createTask, loadTask, updateTask, archiveTask, deleteTask });
+provide('boardLists', { createList, renameList, archiveList, deleteList, duplicateList });
+provide('boardTasks', { createTask, loadTask, updateTask, archiveTask, deleteTask, duplicateTask });
 
 // Thẻ đang mở trong modal. Tìm theo id trong columns: thẻ bị lưu trữ/xóa (kể cả cả cột bị gỡ) thì
 // activeTask thành null và modal tự đóng.
@@ -104,6 +104,28 @@ provide('boardDrag', drag);
 const { moving } = drag;
 // Chỉ người sửa được bảng mới kéo; đang chờ server xác nhận một lần kéo thì tạm khóa kéo tiếp.
 const dragDisabled = computed(() => !props.canEdit || moving.value);
+
+// Polling fallback (bước 14.4): đồng bộ snapshot Kanban định kỳ nếu không có realtime.
+let pollingTimer = null;
+async function pollBoard() {
+    if (moving.value) return;
+    try {
+        const response = await fetch(`/boards/${props.board.id}/snapshot`, {
+            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (Array.isArray(data.props?.lists)) columns.value = data.props.lists;
+    } catch {
+        // Lỗi mạng tạm thời: bỏ qua và thử lại ở chu kỳ sau.
+    }
+}
+onMounted(() => {
+    pollingTimer = window.setInterval(pollBoard, 10000);
+});
+onBeforeUnmount(() => {
+    if (pollingTimer) window.clearInterval(pollingTimer);
+});
 
 // Thêm cột xong thì cuộn sang phải để thấy cột mới.
 const scroller = ref(null);

@@ -34,6 +34,7 @@ class StoreTaskListRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:150'],
+            'wip_limit' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:10000'],
         ];
     }
 
@@ -43,6 +44,9 @@ class StoreTaskListRequest extends FormRequest
             'name.required' => 'Vui lòng nhập tên cột.',
             'name.string' => 'Tên cột không hợp lệ.',
             'name.max' => 'Tên cột không được vượt quá :max ký tự.',
+            'wip_limit.integer' => 'Giới hạn WIP không hợp lệ.',
+            'wip_limit.min' => 'Giới hạn WIP phải lớn hơn hoặc bằng 1.',
+            'wip_limit.max' => 'Giới hạn WIP không được vượt quá :max.',
         ];
     }
 

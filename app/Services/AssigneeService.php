@@ -7,6 +7,7 @@ use App\Models\Board;
 use App\Models\Task;
 use App\Models\TaskList;
 use App\Models\User;
+use App\Notifications\TaskAssignedNotification;
 use App\Policies\BoardPolicy;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
@@ -77,7 +78,15 @@ class AssigneeService
     public function attach(Task $task, User $user): void
     {
         try {
+            $alreadyAssigned = $task->assignees()->whereKey($user->getKey())->exists();
             $task->assignees()->syncWithoutDetaching([$user->getKey()]);
+
+            if (! $alreadyAssigned) {
+                $actor = auth()->user();
+                if ($actor instanceof User && (int) $actor->getKey() !== (int) $user->getKey()) {
+                    $user->notify(new TaskAssignedNotification($task, $actor));
+                }
+            }
         } catch (UniqueConstraintViolationException) {
             // Hai request giao cùng lúc: bản ghi đã có, coi như xong.
         }

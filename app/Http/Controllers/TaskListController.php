@@ -29,7 +29,11 @@ class TaskListController extends Controller
     /** Thêm cột vào cuối bảng. 201 + { list: {id, name, position} } (cột mới chưa có thẻ). */
     public function store(StoreTaskListRequest $request, Board $board): JsonResponse
     {
-        $list = $this->lists->create($board, $request->validated('name'));
+        $list = $this->lists->create(
+            $board,
+            $request->validated('name'),
+            $request->validated('wip_limit'),
+        );
 
         return response()->json(['list' => KanbanPayload::listSummary($list)], 201);
     }
@@ -37,7 +41,12 @@ class TaskListController extends Controller
     /** Đổi tên cột. 200 + { list: {id, name, position} }. */
     public function update(UpdateTaskListRequest $request, TaskList $list): JsonResponse
     {
-        $list = $this->lists->rename($list, $request->validated('name'));
+        $data = $request->validated();
+        $list = $this->lists->rename(
+            $list,
+            $data['name'],
+            array_key_exists('wip_limit', $data) ? $data['wip_limit'] : $list->wip_limit,
+        );
 
         return response()->json(['list' => KanbanPayload::listSummary($list)]);
     }
@@ -50,6 +59,22 @@ class TaskListController extends Controller
         $this->lists->archive($list);
 
         return response()->noContent();
+    }
+
+    /** Sao chép cột và các thẻ đang hoạt động. */
+    public function duplicate(TaskList $list): JsonResponse
+    {
+        $this->authorize('update', $list);
+
+        $copy = $this->lists->duplicate($list, request()->user());
+
+        $copy->loadMissing([
+            'activeTasks.labels',
+            'activeTasks.assignees',
+        ]);
+        $copy->activeTasks->loadCount(['comments', 'attachments']);
+
+        return response()->json(['list' => KanbanPayload::list($copy)], 201);
     }
 
     /** Xóa cột. 204. */

@@ -7,6 +7,7 @@ use App\Models\Task;
 use App\Models\TaskList;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Nghiệp vụ THẺ (task). Service không kiểm tra quyền (đã có TaskPolicy/FormRequest); chỉ lo dữ liệu.
@@ -19,6 +20,40 @@ use Illuminate\Support\Facades\DB;
  */
 class TaskService
 {
+    /** Sao chép thẻ sang cuối cùng cột, giữ tiêu đề và các trường nội dung cơ bản. */
+    public function duplicate(Task $task, User $creator): Task
+    {
+        return DB::transaction(function () use ($task, $creator) {
+            $source = Task::query()->with(['labels', 'assignees'])->findOrFail($task->getKey());
+            $list = TaskList::query()->findOrFail($source->task_list_id);
+            Board::query()->whereKey($list->board_id)->lockForUpdate()->value('id');
+
+            if ($list->wip_limit !== null) {
+                $activeCount = Task::query()->where('task_list_id', $list->getKey())->whereNull('archived_at')->count();
+                if ($activeCount >= $list->wip_limit) {
+                    throw ValidationException::withMessages([
+                        'title' => 'Cột đã đạt giới hạn WIP (' . $list->wip_limit . ' thẻ).',
+                    ]);
+                }
+            }
+
+            $copy = Task::create([
+                'task_list_id' => $list->getKey(),
+                'user_id' => $creator->getKey(),
+                'title' => $source->title . ' (bản sao)',
+                'description' => $source->description,
+                'priority' => $source->priority,
+                'start_date' => $source->start_date,
+                'due_date' => $source->due_date,
+                'cover' => $source->cover,
+                'position' => $this->nextPosition($list),
+            ]);
+            $copy->labels()->sync($source->labels->pluck('id')->all());
+            $copy->assignees()->sync($source->assignees->pluck('id')->all());
+
+            return $copy;
+        });
+    }
     /**
      * Thêm thẻ vào CUỐI cột. task_list_id, user_id (người tạo) và position do server gán, không nhận từ input.
      * Các trường còn lại lấy mặc định của DB (độ ưu tiên 'medium', chưa hoàn thành, không hạn chót).
@@ -27,6 +62,19 @@ class TaskService
 {
     return DB::transaction(function () use ($list, $creator, $title) {
         Board::query()->whereKey($list->board_id)->lockForUpdate()->value('id');
+
+        if ($list->wip_limit !== null) {
+            $activeCount = Task::query()
+                ->where('task_list_id', $list->getKey())
+                ->whereNull('archived_at')
+                ->count();
+
+            if ($activeCount >= $list->wip_limit) {
+                throw ValidationException::withMessages([
+                    'title' => 'Cột đã đạt giới hạn WIP (' . $list->wip_limit . ' thẻ).',
+                ]);
+            }
+        }
 
         return Task::create([
             'task_list_id' => $list->getKey(),

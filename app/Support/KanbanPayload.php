@@ -24,6 +24,7 @@ final class KanbanPayload
             'id' => $list->getKey(),
             'name' => $list->name,
             'position' => $list->position,
+            'wip_limit' => $list->wip_limit,
         ];
     }
 

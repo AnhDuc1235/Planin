@@ -79,6 +79,8 @@ Route::middleware('check.login')->group(function () {
         Route::post('/boards/{board}/archive', 'archive')->name('boards.archive');
         Route::post('/boards/{board}/restore', 'restore')->name('boards.restore');
         Route::delete('/boards/{board}', 'destroy')->name('boards.destroy');
+        Route::post('/boards/{board}/duplicate', 'duplicate')->name('boards.duplicate');
+        Route::get('/boards/{board}/snapshot', 'snapshot')->name('boards.snapshot');
     });
     Route::post('/boards/{board}/star', BoardStarController::class)->name('boards.star');
 
@@ -91,6 +93,7 @@ Route::middleware('check.login')->group(function () {
         Route::put('/lists/{list}', 'update')->name('lists.update');
         Route::post('/lists/{list}/archive', 'archive')->name('lists.archive');
         Route::delete('/lists/{list}', 'destroy')->name('lists.destroy');
+        Route::post('/lists/{list}/duplicate', 'duplicate')->name('lists.duplicate');
     });
     // Kéo thả cột (bước 10): đổi thứ tự cột trong bảng. Body: position (chỉ số 0-based trong các cột đang hiển thị).
     Route::patch('/lists/{list}/move', TaskListReorderController::class)->name('lists.move');
@@ -104,6 +107,7 @@ Route::middleware('check.login')->group(function () {
         Route::put('/tasks/{task}', 'update')->name('tasks.update');
         Route::post('/tasks/{task}/archive', 'archive')->name('tasks.archive');
         Route::delete('/tasks/{task}', 'destroy')->name('tasks.destroy');
+        Route::post('/tasks/{task}/duplicate', 'duplicate')->name('tasks.duplicate');
     });
     // Kéo thả thẻ (bước 10): đổi thứ tự trong cột hoặc chuyển sang cột khác cùng bảng.
     // Body: to_list_id, position (chỉ số 0-based trong các thẻ đang hiển thị của cột đích).

@@ -95,8 +95,8 @@ class WorkspaceTest extends TestCase
         [$owner, $member, $workspace] = $this->workspaceWithMember('member');
         $payload = ['workspace_id' => $workspace->id, 'name' => 'Bảng 1'];
 
-        $this->actingAs($member)->post(route('boards.store'), $payload)->assertForbidden();
-        $this->actingAs($owner)->post(route('boards.store'), $payload)->assertRedirect();
+        $this->actingAs($member)->post(route('boards.store', $workspace), $payload)->assertForbidden();
+        $this->actingAs($owner)->post(route('boards.store', $workspace), $payload)->assertRedirect();
         $this->assertDatabaseHas('boards', ['workspace_id' => $workspace->id, 'name' => 'Bảng 1']);
     }
 
@@ -122,11 +122,11 @@ class WorkspaceTest extends TestCase
     {
         [$owner, , $workspace] = $this->workspaceWithMember('member');
 
-        $this->actingAs($owner)->post(route('boards.store'), [
+        $this->actingAs($owner)->post(route('boards.store', $workspace), [
             'workspace_id' => $workspace->id,
             'name' => 'Bảng X',
             'background' => 'red; position:fixed; inset:0',
-        ])->assertSessionHasErrors('background');
+        ])->assertSessionHasErrorsIn('createBoard', ['background']);
 
         $this->assertDatabaseMissing('boards', ['name' => 'Bảng X']);
     }

@@ -27,6 +27,61 @@ use Illuminate\Support\Facades\DB;
  */
 class BoardService
 {
+    /** Sao chép bảng cùng workspace, gồm cột, thẻ hoạt động, nhãn và quan hệ gán. */
+    public function duplicate(Board $board, User $creator): Board
+    {
+        return DB::transaction(function () use ($board, $creator) {
+            $source = Board::query()
+                ->with(['labels', 'activeTaskLists.activeTasks.labels', 'activeTaskLists.activeTasks.assignees'])
+                ->findOrFail($board->getKey());
+
+            $copy = Board::create([
+                'workspace_id' => $source->workspace_id,
+                'user_id' => $creator->getKey(),
+                'name' => $source->name . ' (bản sao)',
+                'background' => $source->background,
+                'visibility' => $source->visibility,
+            ]);
+
+            $labelMap = [];
+            foreach ($source->labels as $label) {
+                $copyLabel = $copy->labels()->create([
+                    'name' => $label->name,
+                    'color' => $label->color,
+                ]);
+                $labelMap[$label->id] = $copyLabel->id;
+            }
+
+            foreach ($source->activeTaskLists as $listPosition => $sourceList) {
+                $copyList = $copy->taskLists()->create([
+                    'name' => $sourceList->name,
+                    'position' => $listPosition,
+                    'wip_limit' => $sourceList->wip_limit,
+                ]);
+
+                foreach ($sourceList->activeTasks as $taskPosition => $sourceTask) {
+                    $copyTask = $copyList->tasks()->create([
+                        'user_id' => $creator->getKey(),
+                        'title' => $sourceTask->title,
+                        'description' => $sourceTask->description,
+                        'priority' => $sourceTask->priority,
+                        'start_date' => $sourceTask->start_date,
+                        'due_date' => $sourceTask->due_date,
+                        'cover' => $sourceTask->cover,
+                        'position' => $taskPosition,
+                    ]);
+                    $copyTask->labels()->sync(collect($sourceTask->labels)
+                        ->map(fn (Label $label) => $labelMap[$label->id] ?? null)
+                        ->filter()
+                        ->values()
+                        ->all());
+                    $copyTask->assignees()->sync($sourceTask->assignees->pluck('id')->all());
+                }
+            }
+
+            return $copy;
+        });
+    }
     /** Khóa session lưu các bảng vừa mở (mục "Gần đây" ở sidebar). */
     private const RECENT_KEY = 'planin.recent_boards';
 

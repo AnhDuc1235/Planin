@@ -19,7 +19,7 @@ const emit = defineEmits(['close']);
 
 const permissions = inject('boardPermissions');
 const canEdit = permissions.canEdit;
-const { loadTask, updateTask, archiveTask, deleteTask } = inject('boardTasks');
+const { loadTask, updateTask, archiveTask, deleteTask, duplicateTask } = inject('boardTasks');
 
 const loading = ref(true);
 const loadError = ref('');
@@ -146,6 +146,14 @@ async function runDanger(action) {
 
 const archive = () => runDanger(archiveTask);
 const remove = () => runDanger(deleteTask);
+async function duplicate() {
+    if (busy.value || !duplicateTask) return;
+    busy.value = true;
+    actionError.value = '';
+    const failure = await duplicateTask(props.task);
+    busy.value = false;
+    if (failure) actionError.value = failure;
+}
 
 function onTitleEnter(event) {
     // Đang gõ dở bằng bộ gõ tiếng Việt (Telex/VNI): Enter chỉ để chốt chữ, chưa phải lưu.
@@ -395,6 +403,14 @@ onBeforeUnmount(() => {
                         <span class="flex-1"></span>
 
                         <template v-if="!confirmDelete">
+                            <button
+                                type="button"
+                                :disabled="busy || loading"
+                                class="rounded-lg px-3 py-2 text-sm text-gray-700 transition hover:bg-black/5 disabled:opacity-50"
+                                @click="duplicate"
+                            >
+                                Sao chép thẻ
+                            </button>
                             <button
                                 type="button"
                                 :disabled="busy || loading"

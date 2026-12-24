@@ -132,6 +132,27 @@ async function runMenuAction(action) {
 
 const archive = () => runMenuAction(lists.archiveList);
 const remove = () => runMenuAction(lists.deleteList);
+const duplicate = () => runMenuAction(lists.duplicateList);
+
+async function setWipLimit() {
+    if (!lists || busy.value) return;
+    const value = window.prompt(
+        'Giới hạn WIP (để trống để bỏ giới hạn):',
+        props.list.wip_limit == null ? '' : String(props.list.wip_limit),
+    );
+    if (value === null) return;
+    const trimmed = value.trim();
+    const wipLimit = trimmed === '' ? null : Number(trimmed);
+    if (trimmed !== '' && (!Number.isInteger(wipLimit) || wipLimit < 1)) {
+        notify('Giới hạn WIP phải là số nguyên từ 1 trở lên.');
+        return;
+    }
+    busy.value = true;
+    const failure = await lists.renameList(props.list, props.list.name, wipLimit);
+    busy.value = false;
+    if (failure) notify(failure);
+    closeMenu();
+}
 </script>
 
 <template>
@@ -171,9 +192,10 @@ const remove = () => runMenuAction(lists.deleteList);
 
             <span
                 class="shrink-0 rounded-full bg-white px-2 py-0.5 text-xs font-medium text-gray-500"
-                :title="`${list.tasks.length} thẻ`"
+                :class="{ 'ring-2 ring-red-400 text-red-700': list.wip_limit != null && list.tasks.length >= list.wip_limit }"
+                :title="list.wip_limit == null ? `${list.tasks.length} thẻ` : `${list.tasks.length}/${list.wip_limit} thẻ (WIP)`"
             >
-                {{ list.tasks.length }}
+                {{ list.tasks.length }}<span v-if="list.wip_limit != null">/{{ list.wip_limit }}</span>
             </span>
 
             <div v-if="canEdit && lists" ref="menuRoot" class="no-drag relative shrink-0">
@@ -197,6 +219,24 @@ const remove = () => runMenuAction(lists.deleteList);
                     class="absolute right-0 z-20 mt-1 w-56 rounded-lg bg-white p-1 text-sm shadow-lg ring-1 ring-black/10"
                 >
                     <template v-if="!confirmingDelete">
+                        <button
+                            type="button"
+                            role="menuitem"
+                            :disabled="busy"
+                            class="block w-full rounded px-3 py-2 text-left text-[#091E42] transition hover:bg-gray-100 disabled:opacity-60"
+                            @click="duplicate"
+                        >
+                            Sao chép cột
+                        </button>
+                        <button
+                            type="button"
+                            role="menuitem"
+                            :disabled="busy"
+                            class="block w-full rounded px-3 py-2 text-left text-[#091E42] transition hover:bg-gray-100 disabled:opacity-60"
+                            @click="setWipLimit"
+                        >
+                            Thiết lập WIP
+                        </button>
                         <button
                             type="button"
                             role="menuitem"

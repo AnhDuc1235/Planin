@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Board;
 use App\Models\TaskList;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -19,12 +20,45 @@ use Illuminate\Support\Facades\DB;
  */
 class TaskListService
 {
+    /** Sao chép cột đang hoạt động và các thẻ hoạt động trong cột. */
+    public function duplicate(TaskList $list, User $creator): TaskList
+    {
+        return DB::transaction(function () use ($list, $creator) {
+            $source = TaskList::query()->with(['activeTasks.labels', 'activeTasks.assignees'])->findOrFail($list->getKey());
+            $board = Board::query()->findOrFail($source->board_id);
+            Board::query()->whereKey($board->getKey())->lockForUpdate()->value('id');
+
+            $copy = TaskList::create([
+                'board_id' => $board->getKey(),
+                'name' => $source->name . ' (bản sao)',
+                'position' => $this->nextPosition($board),
+                'wip_limit' => $source->wip_limit,
+            ]);
+
+            foreach ($source->activeTasks as $position => $task) {
+                $copyTask = $copy->tasks()->create([
+                    'user_id' => $creator->getKey(),
+                    'title' => $task->title,
+                    'description' => $task->description,
+                    'priority' => $task->priority,
+                    'start_date' => $task->start_date,
+                    'due_date' => $task->due_date,
+                    'cover' => $task->cover,
+                    'position' => $position,
+                ]);
+                $copyTask->labels()->sync($task->labels->pluck('id')->all());
+                $copyTask->assignees()->sync($task->assignees->pluck('id')->all());
+            }
+
+            return $copy;
+        });
+    }
     /**
      * Thêm cột vào CUỐI bảng. board_id và position do server gán, không nhận từ input.
      */
-    public function create(Board $board, string $name): TaskList
+    public function create(Board $board, string $name, ?int $wipLimit = null): TaskList
     {
-        return DB::transaction(function () use ($board, $name) {
+        return DB::transaction(function () use ($board, $name, $wipLimit) {
             // Khóa dòng bảng để hai request thêm cột cùng lúc không cấp trùng position
             // (SQLite bỏ qua khóa, MySQL/PostgreSQL có tác dụng).
             Board::whereKey($board->getKey())->lockForUpdate()->value('id');
@@ -33,13 +67,17 @@ class TaskListService
                 'board_id' => $board->getKey(),
                 'name' => $name,
                 'position' => $this->nextPosition($board),
+                'wip_limit' => $wipLimit,
             ]);
         });
     }
 
-    public function rename(TaskList $list, string $name): TaskList
+    public function rename(TaskList $list, string $name, ?int $wipLimit = null): TaskList
     {
-        $list->update(['name' => $name]);
+        $list->update([
+            'name' => $name,
+            'wip_limit' => $wipLimit,
+        ]);
 
         return $list;
     }

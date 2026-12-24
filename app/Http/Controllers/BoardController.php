@@ -10,6 +10,7 @@ use App\Services\AssigneeService;
 use App\Services\BoardService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 use Illuminate\View\View;
 
 /**
@@ -144,5 +145,37 @@ class BoardController extends Controller
             : route('workspaces.show', $board->workspace_id);
 
         return redirect($target)->with('success', 'Đã xóa bảng "' . $board->name . '".');
+    }
+
+    /** Sao chép bảng trong cùng workspace. */
+    public function duplicate(Request $request, Board $board): RedirectResponse
+    {
+        $this->authorize('update', $board);
+
+        $copy = $this->boards->duplicate($board, $request->user());
+
+        return redirect()->route('boards.show', $copy)
+            ->with('success', 'Đã sao chép bảng "' . $board->name . '".');
+    }
+
+    /** Snapshot Kanban dùng cho polling đơn giản; không thay route MVC chính. */
+    public function snapshot(Request $request, Board $board): JsonResponse
+    {
+        $this->authorize('view', $board);
+        $board->loadMissing(['workspace', 'user']);
+        $this->boards->loadKanban($board);
+
+        $user = $request->user();
+        $role = $board->workspace->roleOf($user);
+        $canEdit = $user->can('editCards', $board);
+
+        return response()->json([
+            'props' => $this->boards->kanbanProps(
+                $board,
+                $role,
+                $canEdit,
+                $canEdit ? $this->assignees->candidates($board) : [],
+            ),
+        ]);
     }
 }

@@ -33,12 +33,17 @@ export function useBoardLists(boardId, initialLists) {
             columns.value.push({ ...data.list, tasks: [] });
         });
 
-    /** Đổi tên cột. */
-    const renameList = (list, name) =>
+    /** Đổi tên cột và/hoặc giới hạn WIP. */
+    const renameList = (list, name, wipLimit) =>
         run(async () => {
-            const data = await http.put(`/lists/${list.id}`, { name });
+            const payload = { name };
+            if (wipLimit !== undefined) payload.wip_limit = wipLimit;
+            const data = await http.put(`/lists/${list.id}`, payload);
             const target = columns.value.find((item) => item.id === list.id);
-            if (target) target.name = data.list.name;
+            if (target) {
+                target.name = data.list.name;
+                target.wip_limit = data.list.wip_limit;
+            }
         });
 
     /** Lưu trữ cột (biến mất khỏi bảng). Cột đã không còn (404) thì coi như xong và bỏ khỏi giao diện. */
@@ -63,5 +68,13 @@ export function useBoardLists(boardId, initialLists) {
             remove(list.id);
         });
 
-    return { columns, createList, renameList, archiveList, deleteList };
+    /** Sao chép cột. */
+    const duplicateList = (list) =>
+        run(async () => {
+            const data = await http.post(`/lists/${list.id}/duplicate`);
+            const index = columns.value.findIndex((item) => item.id === list.id);
+            if (index >= 0) columns.value.splice(index + 1, 0, { ...data.list });
+        });
+
+    return { columns, createList, renameList, archiveList, deleteList, duplicateList };
 }

@@ -18,12 +18,14 @@ class TaskList extends Model
         'board_id',
         'name',
         'position',
+        'wip_limit',
         'archived_at',
     ];
 
     protected function casts(): array
     {
         return [
+            'wip_limit' => 'integer',
             'archived_at' => 'datetime',
         ];
     }
