@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Board;
 use App\Models\Task;
 use App\Models\TaskList;
+use App\Models\User;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -30,6 +31,10 @@ use Illuminate\Validation\ValidationException;
  */
 class ReorderService
 {
+    public function __construct(private readonly ActivityLogService $activityLogs)
+    {
+    }
+
     /**
      * Chuyển $task tới cột $target ở vị trí $index (cùng cột => đổi thứ tự trong cột).
      *
@@ -39,9 +44,9 @@ class ReorderService
      * @return array{list_id: int, positions: array<int, int>}  position mới của mọi thẻ trong cột đích
      *                                                          (và cột nguồn nếu khác) để Vue đồng bộ.
      */
-    public function moveTask(Task $task, TaskList $target, int $index): array
+    public function moveTask(Task $task, TaskList $target, int $index, User $actor): array
     {
-        return DB::transaction(function () use ($task, $target, $index) {
+        return DB::transaction(function () use ($task, $target, $index, $actor) {
             $this->lockBoard((int) $target->board_id);
 
             // Đọc lại từ DB sau khi đã khóa: không tin các model Policy đã nạp.
@@ -73,6 +78,7 @@ class ReorderService
             $taskId = (int) $fresh->getKey();
             $destId = (int) $dest->getKey();
             $sourceId = (int) $source->getKey();
+            $oldPosition = (int) $fresh->position;
 
             if ($sourceId !== $destId && $dest->wip_limit !== null) {
                 $activeInDestination = Task::query()
@@ -88,6 +94,7 @@ class ReorderService
             // Cột đích: chèn thẻ vào đúng chỗ rồi đánh số lại (thẻ được chuyển cột ngay ở bước này).
             $destOrder = $this->insertAt($this->taskRows($destId, $taskId), $taskId, $index);
             $this->applyTaskOrder($destOrder, $destId);
+            $newPosition = array_search($taskId, $destOrder, true);
 
             $positions = array_flip($destOrder);
 
@@ -96,6 +103,22 @@ class ReorderService
                 $sourceOrder = array_map(fn (array $row) => $row['id'], $this->taskRows($sourceId, $taskId));
                 $this->applyTaskOrder($sourceOrder, $sourceId);
                 $positions += array_flip($sourceOrder);
+            }
+
+            if ($sourceId !== $destId) {
+                $this->activityLogs->task(
+                    $actor,
+                    $fresh,
+                    'moved',
+                    'Đã chuyển thẻ từ cột "'.$source->name.'" sang cột "'.$dest->name.'".',
+                    [
+                        'from_task_list_id' => $sourceId,
+                        'to_task_list_id' => $destId,
+                        'from_position' => $oldPosition,
+                        'to_position' => $newPosition,
+                    ],
+                    $dest,
+                );
             }
 
             return ['list_id' => $destId, 'positions' => $positions];
@@ -109,9 +132,9 @@ class ReorderService
      *
      * @return array{positions: array<int, int>}  position mới của mọi cột chưa xóa trong bảng
      */
-    public function moveList(TaskList $list, int $index): array
+    public function moveList(TaskList $list, int $index, User $actor): array
     {
-        return DB::transaction(function () use ($list, $index) {
+        return DB::transaction(function () use ($list, $index, $actor) {
             $this->lockBoard((int) $list->board_id);
 
             $fresh = TaskList::query()->find($list->getKey());
@@ -131,6 +154,7 @@ class ReorderService
 
             $listId = (int) $fresh->getKey();
             $boardId = (int) $fresh->board_id;
+            $oldPosition = (int) $fresh->position;
 
             $rows = TaskList::query()
                 ->where('board_id', $boardId)
@@ -142,6 +166,7 @@ class ReorderService
                 ->all();
 
             $order = $this->insertAt($rows, $listId, $index);
+            $newPosition = array_search($listId, $order, true);
 
             foreach ($order as $position => $id) {
                 // Chỉ ghi dòng có position đổi.
@@ -149,6 +174,13 @@ class ReorderService
                     ->whereKey($id)
                     ->where('position', '!=', $position)
                     ->update(['position' => $position]);
+            }
+
+            if ($oldPosition !== $newPosition) {
+                $this->activityLogs->taskList($actor, $fresh, 'moved', 'Đã di chuyển cột.', [
+                    'from_position' => $oldPosition,
+                    'to_position' => $newPosition,
+                ]);
             }
 
             return ['positions' => array_flip($order)];

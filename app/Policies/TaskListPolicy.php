@@ -13,6 +13,7 @@ use App\Models\User;
  *   create  : thêm cột vào bảng                  (gọi can('create', [TaskList::class, $board]))
  *   update  : đổi tên cột   - chỉ cột đang hoạt động
  *   archive : lưu trữ cột   - chỉ cột đang hoạt động
+ *   restore : khôi phục cột - bảng chứa nó còn hoạt động
  *   delete  : xóa cột       - cả cột đang hoạt động lẫn đã lưu trữ (xóa từ trang lưu trữ, bước 13.3)
  *
  * Cột/bảng đã xóa mềm không còn tồn tại với route binding (404); nếu bảng bị xóa sau khi nạp thì
@@ -33,6 +34,16 @@ class TaskListPolicy
     public function archive(User $user, TaskList $list): bool
     {
         return ! $list->isArchived() && $this->editCards($user, $list);
+    }
+
+    public function restore(User $user, TaskList $list): bool
+    {
+        $board = $list->board;
+
+        return $list->isArchived()
+            && $board !== null
+            && ! $board->isArchived()
+            && $user->can('editCards', $board);
     }
 
     public function delete(User $user, TaskList $list): bool

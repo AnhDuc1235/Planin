@@ -3,63 +3,71 @@
 namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
-use Illuminate\Http\Request;
+use App\Models\Board;
+use App\Models\Task;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 
 class ActivityLogController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    private const PAGE_SIZE = 20;
+
+    public function board(Board $board): JsonResponse
     {
-        //
+        $this->authorize('view', $board);
+
+        return $this->feed(ActivityLog::query()->where('board_id', $board->getKey()));
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
+    public function task(Task $task): JsonResponse
     {
-        //
+        $this->authorize('view', $task);
+
+        return $this->feed(ActivityLog::query()->where('task_id', $task->getKey()));
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
+    private function feed(Builder $query): JsonResponse
     {
-        //
+        $activities = $query
+            ->with([
+                'user:id,name',
+                'board' => fn ($board) => $board->withTrashed()->select(['id', 'name']),
+                'taskList' => fn ($list) => $list->withTrashed()->select(['id', 'name']),
+                'task' => fn ($task) => $task->withTrashed()->select(['id', 'title']),
+            ])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->simplePaginate(self::PAGE_SIZE);
+
+        return response()->json([
+            'activities' => $activities->getCollection()
+                ->map(fn (ActivityLog $activity) => $this->payload($activity))
+                ->values(),
+            'has_more' => $activities->hasMorePages(),
+            'next_page' => $activities->hasMorePages() ? $activities->currentPage() + 1 : null,
+        ]);
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(ActivityLog $activityLog)
+    private function payload(ActivityLog $activity): array
     {
-        //
-    }
+        if ($activity->task_id !== null) {
+            $target = $activity->task?->title ?? 'Thẻ đã xóa';
+        } elseif ($activity->task_list_id !== null) {
+            $target = $activity->taskList?->name ?? 'Cột đã xóa';
+        } elseif ($activity->board_id !== null) {
+            $target = $activity->board?->name ?? 'Bảng đã xóa';
+        } else {
+            $target = 'Không gian làm việc';
+        }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(ActivityLog $activityLog)
-    {
-        //
-    }
-
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, ActivityLog $activityLog)
-    {
-        //
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(ActivityLog $activityLog)
-    {
-        //
+        return [
+            'id' => $activity->getKey(),
+            'actor' => $activity->user?->name ?? 'Người dùng đã xóa',
+            'action' => $activity->action,
+            'action_label' => $activity->action_label,
+            'description' => $activity->description,
+            'target' => $target,
+            'timestamp' => $activity->created_at?->toIso8601String(),
+        ];
     }
 }

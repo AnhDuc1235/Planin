@@ -26,7 +26,8 @@ const dueClass = computed(() => ({
 }[due.value?.status ?? 'normal']));
 
 const hasFooter = computed(() =>
-    due.value || props.task.comments_count > 0 || props.task.attachments_count > 0 || props.task.assignees.length > 0,
+    due.value || props.task.comments_count > 0 || props.task.attachments_count > 0
+    || props.task.checklists_count > 0 || props.task.assignees.length > 0,
 );
 </script>
 
@@ -65,7 +66,7 @@ const hasFooter = computed(() =>
             <span class="min-w-0" :class="{ 'text-gray-500 line-through': isDone }">{{ task.title }}</span>
         </h3>
 
-        <!-- Hạn chót, số bình luận / tệp đính kèm, người được giao -->
+        <!-- Hạn chót, số bình luận / tệp / tiến độ checklist, người được giao -->
         <div v-if="hasFooter" class="mt-2 flex items-center justify-between gap-2">
             <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
                 <span
@@ -92,6 +93,19 @@ const hasFooter = computed(() =>
                         <path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
                     </svg>
                     {{ task.attachments_count }}
+                </span>
+
+                <span
+                    v-if="task.checklists_count > 0"
+                    class="inline-flex items-center gap-1"
+                    :title="task.checklist_items_count > 0
+                        ? `${task.completed_checklist_items_count}/${task.checklist_items_count} mục đã hoàn thành`
+                        : `${task.checklists_count} danh sách kiểm tra`"
+                >
+                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H6a2 2 0 00-2 2v11a2 2 0 002 2h12a2 2 0 002-2V7a2 2 0 00-2-2h-3M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-7 9l2 2 4-4" />
+                    </svg>
+                    {{ task.checklist_items_count > 0 ? `${task.completed_checklist_items_count}/${task.checklist_items_count}` : task.checklists_count }}
                 </span>
             </div>
 

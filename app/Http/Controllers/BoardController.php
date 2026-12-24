@@ -10,7 +10,6 @@ use App\Services\AssigneeService;
 use App\Services\BoardService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\JsonResponse;
 use Illuminate\View\View;
 
 /**
@@ -92,6 +91,7 @@ class BoardController extends Controller
                 $role,
                 $canEdit,
                 $canEdit ? $this->assignees->candidates($board) : [],
+                $user,
             ),
         ]);
     }
@@ -100,44 +100,46 @@ class BoardController extends Controller
     {
         $visibilityChanged = $request->validated('visibility') !== $board->visibility;
 
-        $this->boards->update($board, $request->validated());
+        DB::transaction(function () use ($request, $board, $visibilityChanged) {
+            $this->boards->update($board, $request->validated(), $request->user());
 
-        // Đổi quyền xem có thể làm một số người đang được giao thẻ không còn xem được bảng: gỡ họ khỏi thẻ.
-        if ($visibilityChanged) {
-            $this->assignees->pruneIneligible($board);
-        }
+            // Đổi quyền xem có thể làm một số người đang được giao thẻ không còn xem được bảng: gỡ họ khỏi thẻ.
+            if ($visibilityChanged) {
+                $this->assignees->pruneIneligible($board);
+            }
+        });
 
         return redirect()->route('boards.show', $board)
             ->with('success', 'Đã cập nhật bảng.');
     }
 
-    public function archive(Board $board): RedirectResponse
+    public function archive(Request $request, Board $board): RedirectResponse
     {
         $this->authorize('archive', $board);
 
-        $this->boards->archive($board);
+        $this->boards->archive($board, $request->user());
 
         return redirect()->route('workspaces.show', $board->workspace_id)
             ->with('success', 'Đã lưu trữ bảng "' . $board->name . '".');
     }
 
-    public function restore(Board $board): RedirectResponse
+    public function restore(Request $request, Board $board): RedirectResponse
     {
         $this->authorize('restore', $board);
 
-        $this->boards->restore($board);
+        $this->boards->restore($board, $request->user());
 
         return redirect()->route('boards.archived', $board->workspace_id)
             ->with('success', 'Đã khôi phục bảng "' . $board->name . '".');
     }
 
-    public function destroy(Board $board): RedirectResponse
+    public function destroy(Request $request, Board $board): RedirectResponse
     {
         $this->authorize('delete', $board);
 
         $wasArchived = $board->isArchived();
 
-        $this->boards->delete($board);
+        $this->boards->delete($board, $request->user());
 
         // Xóa từ trang lưu trữ thì ở lại trang lưu trữ, còn lại về trang workspace.
         $target = $wasArchived

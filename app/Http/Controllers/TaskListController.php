@@ -9,6 +9,8 @@ use App\Models\TaskList;
 use App\Services\TaskListService;
 use App\Support\KanbanPayload;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
@@ -33,7 +35,7 @@ class TaskListController extends Controller
             $board,
             $request->validated('name'),
             $request->validated('wip_limit'),
-        );
+        , $request->user());
 
         return response()->json(['list' => KanbanPayload::listSummary($list)], 201);
     }
@@ -46,17 +48,18 @@ class TaskListController extends Controller
             $list,
             $data['name'],
             array_key_exists('wip_limit', $data) ? $data['wip_limit'] : $list->wip_limit,
+            $request->user()
         );
 
         return response()->json(['list' => KanbanPayload::listSummary($list)]);
     }
 
     /** Lưu trữ cột. 204. */
-    public function archive(TaskList $list): Response
+    public function archive(Request $request, TaskList $list): Response
     {
         $this->authorize('archive', $list);
 
-        $this->lists->archive($list);
+        $this->lists->archive($list, $request->user());
 
         return response()->noContent();
     }
@@ -77,12 +80,21 @@ class TaskListController extends Controller
         return response()->json(['list' => KanbanPayload::list($copy)], 201);
     }
 
+    public function restore(Request $request, TaskList $list): RedirectResponse
+    {
+        $this->authorize('restore', $list);
+        $this->lists->restore($list, $request->user());
+
+        return redirect()->route('boards.archived-items', $list->board_id)
+            ->with('success', 'Đã khôi phục cột.');
+    }
+
     /** Xóa cột. 204. */
-    public function destroy(TaskList $list): Response
+    public function destroy(Request $request, TaskList $list): Response
     {
         $this->authorize('delete', $list);
 
-        $this->lists->delete($list);
+        $this->lists->delete($list, $request->user());
 
         return response()->noContent();
     }

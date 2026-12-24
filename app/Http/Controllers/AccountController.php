@@ -10,6 +10,8 @@ use App\Services\AuthService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Tài khoản: đăng ký (store) và hồ sơ cá nhân (edit, update, updatePassword).
@@ -32,12 +34,22 @@ class AccountController extends Controller
 
     public function store(StoreAccountRequest $request): RedirectResponse
     {
-        $user = $this->accounts->create($request->validated());
+        try {
+            $user = $this->accounts->create($request->validated());
 
-        $this->auth->loginUser($user);
+            $this->auth->loginUser($user);
 
-        return redirect()->intended(route('workspaces.index'))
-            ->with('success', 'Đăng ký thành công. Chào mừng bạn đến với Planin!');
+            return redirect()->intended(route('workspaces.index'))
+                ->with('success', 'Đăng ký thành công. Chào mừng bạn đến với Planin!');
+        } catch (QueryException $e) {
+            Log::error('Database error during registration', [
+                'exception' => $e,
+            ]);
+
+            return back()
+                ->withInput($request->except('password', 'password_confirmation'))
+                ->with('error', 'Không thể tạo tài khoản. Vui lòng thử lại.');
+        }
     }
 
     public function edit(Request $request): View

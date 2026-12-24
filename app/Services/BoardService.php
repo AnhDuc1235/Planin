@@ -87,6 +87,10 @@ class BoardService
 
     private const RECENT_LIMIT = 5;
 
+    public function __construct(private readonly ActivityLogService $activityLogs)
+    {
+    }
+
     /**
      * Tạo bảng trong workspace. user_id (người tạo) và workspace_id do server gán, không nhận từ input.
      *
@@ -94,63 +98,92 @@ class BoardService
      */
     public function create(Workspace $workspace, User $creator, array $data): Board
     {
-        return Board::create([
-            'workspace_id' => $workspace->getKey(),
-            'user_id' => $creator->getKey(),
-            'name' => $data['name'],
-            'background' => $data['background'] ?? BoardBackground::default(),
-            'visibility' => $data['visibility'] ?? BoardVisibility::default()->value,
-        ]);
+        return DB::transaction(function () use ($workspace, $creator, $data) {
+            $board = Board::create([
+                'workspace_id' => $workspace->getKey(),
+                'user_id' => $creator->getKey(),
+                'name' => $data['name'],
+                'background' => $data['background'] ?? BoardBackground::default(),
+                'visibility' => $data['visibility'] ?? BoardVisibility::default()->value,
+            ]);
+
+            $this->activityLogs->board($creator, $board, 'created', 'Đã tạo bảng.');
+
+            return $board;
+        });
     }
 
     /**
      * @param  array{name: string, background: string, visibility: string}  $data  (đã validate)
      */
-    public function update(Board $board, array $data): Board
+    public function update(Board $board, array $data, User $actor): Board
     {
-        $board->fill([
-            'name' => $data['name'],
-            'background' => $data['background'],
-            'visibility' => $data['visibility'],
-        ])->save();
+        return DB::transaction(function () use ($board, $data, $actor) {
+            $board->fill([
+                'name' => $data['name'],
+                'background' => $data['background'],
+                'visibility' => $data['visibility'],
+            ]);
+            $changedFields = array_keys($board->getDirty());
+            $board->save();
 
-        return $board;
+            if ($changedFields !== []) {
+                $this->activityLogs->board($actor, $board, 'updated', 'Đã cập nhật bảng.', [
+                    'fields' => $changedFields,
+                ]);
+            }
+
+            return $board;
+        });
     }
 
     /** Lưu trữ: ẩn khỏi Workspace::boards(), hiện ở Workspace::archivedBoards(). */
-    public function archive(Board $board): Board
+    public function archive(Board $board, User $actor): Board
     {
-        if (! $board->isArchived()) {
-            $board->forceFill(['archived_at' => now()])->save();
-        }
+        return DB::transaction(function () use ($board, $actor) {
+            if (! $board->isArchived()) {
+                $board->forceFill(['archived_at' => now()])->save();
+                $this->activityLogs->board($actor, $board, 'archived', 'Đã lưu trữ bảng.');
+            }
 
-        return $board;
+            return $board;
+        });
     }
 
     /** Khôi phục bảng đã lưu trữ về trạng thái hoạt động. */
-    public function restore(Board $board): Board
+    public function restore(Board $board, User $actor): Board
     {
-        if ($board->isArchived()) {
-            $board->forceFill(['archived_at' => null])->save();
-        }
+        return DB::transaction(function () use ($board, $actor) {
+            if ($board->isArchived()) {
+                $board->forceFill(['archived_at' => null])->save();
+                $this->activityLogs->board($actor, $board, 'restored', 'Đã khôi phục bảng.');
+            }
 
-        return $board;
+            return $board;
+        });
     }
 
     /** Xóa mềm một bảng (SoftDeletes). */
-    public function delete(Board $board): void
+    public function delete(Board $board, User $actor): void
     {
-        $board->delete();
+        DB::transaction(function () use ($board, $actor) {
+            $board->delete();
+            $this->activityLogs->board($actor, $board, 'deleted', 'Đã xóa bảng.');
+        });
     }
 
     /**
      * Xóa mềm TẤT CẢ bảng của một workspace (kể cả bảng đã lưu trữ).
      * WorkspaceService::delete() gọi hàm này thay vì tự Board::where()->delete().
      */
-    public function deleteAllInWorkspace(Workspace $workspace): void
+    public function deleteAllInWorkspace(Workspace $workspace, User $actor): void
     {
-        // Builder của model dùng SoftDeletes => đây là xóa mềm.
-        Board::where('workspace_id', $workspace->getKey())->delete();
+        DB::transaction(function () use ($workspace, $actor) {
+            foreach (Board::where('workspace_id', $workspace->getKey())->get() as $board) {
+                $board->delete();
+                $this->activityLogs->board($actor, $board, 'deleted', 'Đã xóa bảng cùng không gian làm việc.');
+            }
+        });
     }
 
     // ------------------------------------------------------------------
@@ -162,14 +195,21 @@ class BoardService
      *
      * Chỉ dùng activeTaskLists()/activeTasks(): taskLists()/tasks() gồm cả cột/thẻ đã lưu trữ.
      * Phải eager load đủ vì Model::preventLazyLoading đang bật ngoài production. Số truy vấn cố định
-     * (cột, thẻ kèm đếm bình luận/tệp, nhãn, người được giao) dù bảng có bao nhiêu thẻ.
+     * (cột, thẻ kèm các bộ đếm, nhãn, người được giao) dù bảng có bao nhiêu thẻ.
      */
     public function loadKanban(Board $board): Board
     {
         $board->load([
             'activeTaskLists.activeTasks' => fn ($tasks) => $tasks
                 ->with(['labels', 'assignees'])
-                ->withCount(['comments', 'attachments']),
+                ->withCount([
+                    'comments',
+                    'attachments',
+                    'checklists',
+                    'checklistItems',
+                    'checklistItems as completed_checklist_items_count' => fn ($items) => $items
+                        ->where('checklist_items.is_completed', true),
+                ]),
         ]);
 
         // Tất cả nhãn của bảng (kể cả nhãn chưa gán thẻ nào) cho popover chọn nhãn, theo thứ tự tạo.
@@ -188,9 +228,16 @@ class BoardService
      * @param  iterable<User>  $assignable  những người có thể được giao thẻ (AssigneeService::candidates). Chỉ
      *                                      cần cho người sửa được: Controller truyền rỗng cho viewer/khách để không
      *                                      đưa danh sách thành viên cho người không dùng đến.
+     * @param  ?User  $viewer  người đang xem bảng, dùng để nhận diện bình luận của họ trong modal.
      * @return array<string, mixed>
      */
-    public function kanbanProps(Board $board, ?WorkspaceRole $role, bool $canEdit, iterable $assignable = []): array
+    public function kanbanProps(
+        Board $board,
+        ?WorkspaceRole $role,
+        bool $canEdit,
+        iterable $assignable = [],
+        ?User $viewer = null,
+    ): array
     {
         return [
             'board' => [
@@ -200,6 +247,7 @@ class BoardService
             ],
             'role' => $role?->value,
             'canEdit' => $canEdit,
+            'currentUserId' => $viewer?->getKey(),
             // Nhãn của bảng + bảng màu để tạo nhãn mới (nguồn duy nhất: config/planin.php) + người có thể được giao.
             'labels' => $board->labels
                 ->map(fn (Label $label) => KanbanPayload::label($label))

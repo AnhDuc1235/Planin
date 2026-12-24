@@ -15,7 +15,7 @@
   </div>
 
   <!-- Ở GIỮA: Thanh tìm kiếm căn giữa Header -->
-  <div class="flex-1 max-w-md mx-auto px-4 hidden md:block">
+  <form method="GET" action="{{ route('search.index') }}" role="search" class="flex-1 max-w-md mx-auto px-4 hidden md:block">
     <div class="relative w-full">
       <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
         <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -24,11 +24,15 @@
       </span>
       <input
         type="text"
+        name="q"
+        value="{{ request('q') }}"
+        maxlength="100"
         placeholder="Tìm kiếm"
+        aria-label="Tìm kiếm thẻ và bảng"
         class="w-full pl-10 pr-3.5 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#AA6ADA] focus:bg-white transition"
       />
     </div>
-  </div>
+  </form>
 
   <!-- Bên phải: Chuông thông báo to rõ & Avatar người dùng -->
   <div class="flex items-center space-x-3 shrink-0">

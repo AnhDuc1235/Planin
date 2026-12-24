@@ -15,8 +15,10 @@ use Illuminate\Support\Facades\DB;
  */
 class WorkspaceService
 {
-    public function __construct(private readonly BoardService $boards)
-    {
+    public function __construct(
+        private readonly BoardService $boards,
+        private readonly ActivityLogService $activityLogs,
+    ) {
     }
 
     /**
@@ -34,8 +36,7 @@ class WorkspaceService
     }
 
     /**
-     * Tạo workspace và thêm chủ sở hữu vào workspace_members với role admin.
-     * Hai việc này luôn đi cùng nhau, nếu một việc lỗi thì không việc nào được lưu.
+     * Tạo workspace, thêm chủ sở hữu vào workspace_members và ghi hoạt động trong cùng transaction.
      *
      * @param  array{name: string, description?: ?string, visibility?: ?string}  $data  (đã validate)
      */
@@ -52,6 +53,10 @@ class WorkspaceService
             ]);
 
             $workspace->members()->attach($owner->getKey(), [
+                'role' => WorkspaceRole::Admin->value,
+            ]);
+            $this->activityLogs->workspace($owner, $workspace, 'member_added', 'Đã thêm chủ sở hữu vào không gian làm việc.', [
+                'member_id' => $owner->getKey(),
                 'role' => WorkspaceRole::Admin->value,
             ]);
 
@@ -77,10 +82,10 @@ class WorkspaceService
      * Xóa mềm workspace cùng các bảng của nó (kể cả bảng đã lưu trữ), để bảng không còn
      * truy cập được. Việc xóa bảng do BoardService đảm nhiệm để vòng đời bảng nhất quán.
      */
-    public function delete(Workspace $workspace): void
+    public function delete(Workspace $workspace, User $actor): void
     {
-        DB::transaction(function () use ($workspace) {
-            $this->boards->deleteAllInWorkspace($workspace);
+        DB::transaction(function () use ($workspace, $actor) {
+            $this->boards->deleteAllInWorkspace($workspace, $actor);
 
             $workspace->delete();
         });

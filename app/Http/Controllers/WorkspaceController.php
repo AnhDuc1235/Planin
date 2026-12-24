@@ -59,11 +59,11 @@ class WorkspaceController extends Controller
             ->with('success', 'Đã cập nhật Không gian làm việc.');
     }
 
-    public function destroy(Workspace $workspace): RedirectResponse
+    public function destroy(Request $request, Workspace $workspace): RedirectResponse
     {
         $this->authorize('delete', $workspace);
 
-        $this->workspaces->delete($workspace);
+        $this->workspaces->delete($workspace, $request->user());
 
         return redirect()->route('workspaces.index')
             ->with('success', 'Đã xóa Không gian làm việc.');

@@ -2,64 +2,42 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreChecklistItemRequest;
+use App\Http\Requests\UpdateChecklistItemRequest;
+use App\Models\Checklist;
 use App\Models\ChecklistItem;
-use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 
 class ChecklistItemController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function store(StoreChecklistItemRequest $request, Checklist $checklist): JsonResponse
     {
-        //
+        $maxPosition = ChecklistItem::query()
+            ->where('checklist_id', $checklist->getKey())
+            ->max('position');
+
+        $item = $checklist->items()->create([
+            'content' => $request->validated('content'),
+            'position' => $maxPosition === null ? 0 : (int) $maxPosition + 1,
+        ]);
+
+        return response()->json(['item' => $item], 201);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
+    public function update(UpdateChecklistItemRequest $request, ChecklistItem $checklistItem): JsonResponse
     {
-        //
+        $checklistItem->update($request->validated());
+
+        return response()->json(['item' => $checklistItem]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
+    public function destroy(ChecklistItem $checklistItem): Response
     {
-        //
-    }
+        $this->authorize('delete', $checklistItem);
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(ChecklistItem $checklistItem)
-    {
-        //
-    }
+        $checklistItem->delete();
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(ChecklistItem $checklistItem)
-    {
-        //
-    }
-
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, ChecklistItem $checklistItem)
-    {
-        //
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(ChecklistItem $checklistItem)
-    {
-        //
+        return response()->noContent();
     }
 }

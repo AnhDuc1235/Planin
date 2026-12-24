@@ -61,7 +61,12 @@ return [
         'completed' => 'Đã hoàn thành',
         'commented' => 'Đã bình luận',
         'member_added' => 'Đã thêm thành viên',
+        'member_removed' => 'Đã xóa thành viên',
+        'member_left' => 'Đã rời không gian làm việc',
+        'role_changed' => 'Đã đổi vai trò',
         'archived' => 'Đã lưu trữ',
+        'restored' => 'Đã khôi phục',
+        'deleted' => 'Đã xóa',
     ],
 
     // Phông nền bảng (boards.background): giá trị CSS => tên hiển thị.

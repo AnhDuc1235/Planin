@@ -16,6 +16,7 @@ use App\Models\User;
  *   create  : thêm thẻ vào cột    (gọi can('create', [Task::class, $list])) - cột phải còn hoạt động
  *   update  : sửa thẻ             - thẻ và cột chứa nó phải còn hoạt động
  *   archive : lưu trữ thẻ         - như update
+ *   restore : khôi phục thẻ đã lưu trữ khi cột và bảng còn hoạt động
  *   addLabel    : gán nhãn $label cho thẻ (gọi can('addLabel', [$task, $label])) - sửa được thẻ VÀ nhãn thuộc
  *                 CÙNG BẢNG với thẻ (chặn gán nhãn của bảng khác).
  *   addAssignee : giao thẻ cho $assignee (can('addAssignee', [$task, $assignee])) - sửa được thẻ VÀ $assignee là
@@ -55,6 +56,19 @@ class TaskPolicy
     public function archive(User $user, Task $task): bool
     {
         return $this->update($user, $task);
+    }
+
+    public function restore(User $user, Task $task): bool
+    {
+        $list = $task->taskList;
+        $board = $this->board($list);
+
+        return $task->isArchived()
+            && $list !== null
+            && ! $list->isArchived()
+            && $board !== null
+            && ! $board->isArchived()
+            && $user->can('editCards', $board);
     }
 
     public function addLabel(User $user, Task $task, Label $label): bool

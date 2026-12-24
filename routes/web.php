@@ -1,10 +1,17 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\ActivityLogController;
+use App\Http\Controllers\ArchivedItemsController;
+use App\Http\Controllers\AttachmentController;
+use App\Http\Controllers\AssigneeController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BoardController;
-use App\Http\Controllers\AssigneeController;
 use App\Http\Controllers\BoardStarController;
+use App\Http\Controllers\ChecklistController;
+use App\Http\Controllers\ChecklistItemController;
+use App\Http\Controllers\CommentController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\TaskLabelController;
@@ -49,6 +56,7 @@ Route::middleware('check.guest')->group(function () {
 // 3. Cần đăng nhập (middleware check.login; chưa đăng nhập -> /login, sau đó quay lại URL cũ)
 Route::middleware('check.login')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+    Route::get('/search', [SearchController::class, 'index'])->name('search.index');
 
     // Hồ sơ cá nhân: tên, avatar, đổi mật khẩu
     Route::get('/account', [AccountController::class, 'edit'])->name('account.edit');
@@ -75,6 +83,7 @@ Route::middleware('check.login')->group(function () {
         Route::post('/workspaces/{workspace}/boards', 'store')->name('boards.store');
 
         Route::get('/boards/{board}', 'show')->name('boards.show');
+        Route::get('/boards/{board}/archived-items', [ArchivedItemsController::class, 'index'])->name('boards.archived-items');
         Route::put('/boards/{board}', 'update')->name('boards.update');
         Route::post('/boards/{board}/archive', 'archive')->name('boards.archive');
         Route::post('/boards/{board}/restore', 'restore')->name('boards.restore');
@@ -83,6 +92,7 @@ Route::middleware('check.login')->group(function () {
         Route::get('/boards/{board}/snapshot', 'snapshot')->name('boards.snapshot');
     });
     Route::post('/boards/{board}/star', BoardStarController::class)->name('boards.star');
+    Route::get('/boards/{board}/activity', [ActivityLogController::class, 'board'])->name('boards.activity');
 
     // Cột (bước 8): thao tác nền do Vue gọi (JSON/204). Thêm cột nằm dưới /boards/{board}, thao tác
     // trên một cột nằm ở /lists/{list}. Quyền kiểm tra bằng TaskListPolicy; {list} chỉ nhận số,
@@ -92,6 +102,7 @@ Route::middleware('check.login')->group(function () {
         Route::post('/boards/{board}/lists', 'store')->name('lists.store');
         Route::put('/lists/{list}', 'update')->name('lists.update');
         Route::post('/lists/{list}/archive', 'archive')->name('lists.archive');
+        Route::post('/lists/{list}/restore', 'restore')->name('lists.restore');
         Route::delete('/lists/{list}', 'destroy')->name('lists.destroy');
         Route::post('/lists/{list}/duplicate', 'duplicate')->name('lists.duplicate');
     });
@@ -106,12 +117,39 @@ Route::middleware('check.login')->group(function () {
         Route::get('/tasks/{task}', 'show')->name('tasks.show');
         Route::put('/tasks/{task}', 'update')->name('tasks.update');
         Route::post('/tasks/{task}/archive', 'archive')->name('tasks.archive');
+        Route::post('/tasks/{task}/restore', 'restore')->name('tasks.restore');
         Route::delete('/tasks/{task}', 'destroy')->name('tasks.destroy');
         Route::post('/tasks/{task}/duplicate', 'duplicate')->name('tasks.duplicate');
     });
     // Kéo thả thẻ (bước 10): đổi thứ tự trong cột hoặc chuyển sang cột khác cùng bảng.
     // Body: to_list_id, position (chỉ số 0-based trong các thẻ đang hiển thị của cột đích).
     Route::patch('/tasks/{task}/move', TaskMoveController::class)->name('tasks.move');
+    Route::get('/tasks/{task}/activity', [ActivityLogController::class, 'task'])->name('tasks.activity');
+
+    // Checklist và mục checklist: dữ liệu lồng theo thẻ/danh sách, quyền kiểm tra qua ChecklistPolicy.
+    Route::pattern('checklist', '[0-9]+');
+    Route::pattern('checklistItem', '[0-9]+');
+    Route::get('/tasks/{task}/checklists', [ChecklistController::class, 'index'])->name('tasks.checklists.index');
+    Route::post('/tasks/{task}/checklists', [ChecklistController::class, 'store'])->name('tasks.checklists.store');
+    Route::put('/checklists/{checklist}', [ChecklistController::class, 'update'])->name('checklists.update');
+    Route::delete('/checklists/{checklist}', [ChecklistController::class, 'destroy'])->name('checklists.destroy');
+    Route::post('/checklists/{checklist}/items', [ChecklistItemController::class, 'store'])->name('checklists.items.store');
+    Route::put('/checklist-items/{checklistItem}', [ChecklistItemController::class, 'update'])->name('checklist-items.update');
+    Route::delete('/checklist-items/{checklistItem}', [ChecklistItemController::class, 'destroy'])->name('checklist-items.destroy');
+
+    // Tệp đính kèm được lưu riêng trên private disk và chỉ tải xuống qua route có kiểm tra quyền.
+    Route::pattern('attachment', '[0-9]+');
+    Route::get('/tasks/{task}/attachments', [AttachmentController::class, 'index'])->name('tasks.attachments.index');
+    Route::post('/tasks/{task}/attachments', [AttachmentController::class, 'store'])->name('tasks.attachments.store');
+    Route::get('/attachments/{attachment}/download', [AttachmentController::class, 'download'])->name('attachments.download');
+    Route::delete('/attachments/{attachment}', [AttachmentController::class, 'destroy'])->name('attachments.destroy');
+
+    // Bình luận thuộc thẻ; chỉ người tạo có thể sửa hoặc xóa bình luận của mình.
+    Route::pattern('comment', '[0-9]+');
+    Route::get('/tasks/{task}/comments', [CommentController::class, 'index'])->name('tasks.comments.index');
+    Route::post('/tasks/{task}/comments', [CommentController::class, 'store'])->name('tasks.comments.store');
+    Route::put('/comments/{comment}', [CommentController::class, 'update'])->name('comments.update');
+    Route::delete('/comments/{comment}', [CommentController::class, 'destroy'])->name('comments.destroy');
 
     // Nhãn và người được giao (bước 11): thao tác nền do Vue gọi (JSON/204), quyền kiểm tra bằng LabelPolicy /
     // TaskPolicy. Nhãn thuộc BẢNG: tạo nhãn nằm dưới /boards/{board}/labels, sửa/xóa ở /labels/{label}.
