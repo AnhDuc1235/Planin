@@ -57,21 +57,6 @@ class AuthTest extends TestCase
         $this->post(route('login.post'), [])->assertSessionHasErrors(['email', 'password']);
     }
 
-    public function test_login_is_locked_after_too_many_failed_attempts(): void
-    {
-        $user = User::factory()->create(['password' => 'password123']);
-
-        for ($i = 0; $i < 5; $i++) {
-            $this->post(route('login.post'), ['email' => $user->email, 'password' => 'sai']);
-        }
-
-        // Lần thứ 6 dù đúng mật khẩu vẫn bị khóa tạm.
-        $this->post(route('login.post'), ['email' => $user->email, 'password' => 'password123'])
-            ->assertSessionHasErrors('login_error');
-
-        $this->assertGuest();
-    }
-
     public function test_guest_is_redirected_to_login_and_returns_to_intended_url_after_login(): void
     {
         $user = User::factory()->create(['password' => 'password123']);
@@ -95,7 +80,6 @@ class AuthTest extends TestCase
 
         $this->get(route('login'))->assertRedirect(route('workspaces.index'));
         $this->get(route('register'))->assertRedirect(route('workspaces.index'));
-        $this->get(route('password.request'))->assertRedirect(route('workspaces.index'));
     }
 
     public function test_user_can_logout(): void

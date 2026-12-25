@@ -63,14 +63,11 @@
                 />
               </div>
 
-              <div class="flex items-center justify-between text-xs">
+              <div class="flex items-center text-xs">
                 <label class="inline-flex items-center space-x-2 text-gray-600 cursor-pointer">
                   <input type="checkbox" name="remember" value="1" @checked(old('remember')) class="rounded border-gray-300 accent-[#5865F2]" />
                   <span>Ghi nhớ đăng nhập</span>
                 </label>
-                <a href="{{ route('password.request') }}" class="font-semibold text-[#5865F2] hover:underline cursor-pointer">
-                  Quên mật khẩu?
-                </a>
               </div>
 
               <button

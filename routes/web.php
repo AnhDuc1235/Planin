@@ -32,11 +32,6 @@ Route::middleware('check.guest')->group(function () {
 
     Route::get('/register', [AccountController::class, 'create'])->name('register');
     Route::post('/register', [AccountController::class, 'store'])->name('register.post');
-
-    Route::get('/forgot-password', [AuthController::class, 'showForgotPasswordForm'])->name('password.request');
-    Route::post('/forgot-password', [AuthController::class, 'sendResetLink'])->middleware('throttle:6,1')->name('password.email');
-    Route::get('/reset-password/{token}', [AuthController::class, 'showResetPasswordForm'])->name('password.reset');
-    Route::post('/reset-password', [AuthController::class, 'resetPassword'])->name('password.update');
 });
 
 // 3. Đã đăng nhập

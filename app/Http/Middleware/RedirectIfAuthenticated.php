@@ -12,7 +12,7 @@ class RedirectIfAuthenticated
     /**
      * Dùng cho các trang chỉ dành cho KHÁCH (/login, /register, quên mật khẩu...):
      * người đã đăng nhập thì chuyển thẳng về trang làm việc.
-     * Nhờ đó controller không cần tự kiểm tra Auth::check().
+     * controller không cần tự kiểm tra Auth::check().
      */
     public function handle(Request $request, Closure $next): Response
     {

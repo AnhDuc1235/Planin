@@ -62,7 +62,7 @@ class User extends Authenticatable
         );
     }
 
-    /** Chữ cái viết tắt hiển thị khi chưa có avatar, vd. "Nguyễn Văn Thành" -> "NT". */
+    /** Chữ cái viết tắt hiển thị khi chưa có avatar */
     protected function initials(): Attribute
     {
         return Attribute::get(function () {
